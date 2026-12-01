@@ -1,23 +1,20 @@
 #pragma once
 
 #include "llm_client.h"
-using namespace std;
 
 class OllamaClient : public LLMClient {
+public:
+    OllamaClient(std::string url = "http://127.0.0.1:11434", std::string model = "qwen2.5:3b",
+                 double temperature = 0.0, int maxTokens = 512, long timeoutSeconds = 120);
+
+    nlohmann::json chat(const nlohmann::json& messages,
+                        const nlohmann::json& tools = nlohmann::json::array()) override;
+    const std::string& getModel() const { return model_; }
+
 private:
-    string _base_url; // url để kết nối với ollama api
-    string _model; // model ollama kèm với version
-    double _temperature; // dùng làm yếu tố ngẫu nhiên trong câu trả lời của AI, hên thì trả lời khôn ko thì trả lời ngu
-    int _max_tokens; // max_tokens càng nhỏ thì câu trả lời của AI càng ngắn
-public: 
-    OllamaClient();
-    OllamaClient(string url, string m, double temp, int tok);
-    nlohmann::json chat(
-        const nlohmann::json& messages,
-        const nlohmann::json& tools
-    ) override;
-    string getUrl();
-    string getModel();
-    double getTemp();
-    int getTokens();
+    std::string endpoint_;
+    std::string model_;
+    double temperature_;
+    int maxTokens_;
+    long timeoutSeconds_;
 };

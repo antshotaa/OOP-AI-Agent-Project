@@ -1,14 +1,32 @@
 #pragma once
 
+#include <deque>
+#include <optional>
 #include <string>
 #include <nlohmann/json.hpp>
-using namespace std;
 
-class LoopDetector{
-private:
-    int _currentLoop = 0;
-    int _maxLoop = 5;
-    nlohmann::json _lastCalls = nlohmann::json::array();
+struct LoopThresholds {
+    unsigned warning = 2;
+    unsigned critical = 3;
+};
+
+struct LoopNotice {
+    std::string pattern;
+    bool critical;
+};
+
+class LoopDetector {
 public:
-    bool isLoop(const string& toolName, const nlohmann::json& args);
+    explicit LoopDetector(LoopThresholds thresholds = {});
+    std::optional<LoopNotice> observe(const std::string& toolName, const nlohmann::json& args);
+
+private:
+    struct Call {
+        std::string toolName;
+        nlohmann::json args;
+        bool operator==(const Call&) const = default;
+    };
+
+    LoopThresholds thresholds_;
+    std::deque<Call> recent_;
 };

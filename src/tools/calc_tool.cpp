@@ -1,174 +1,106 @@
 #include "calc_tool.h"
-#include <nlohmann/json.hpp>
-#include <string>
-#include <iostream>
 
-#define MAX_SIZE 1000
-using namespace std;
+#include <charconv>
+#include <cctype>
+#include <cmath>
+#include <stdexcept>
+#include <string_view>
 
-string Calculator::name() const{
-    return "Calculator";
+namespace {
+class Expression {
+public:
+    explicit Expression(std::string_view text) : text_(text) {}
+
+    double evaluate() {
+        const auto result = sum();
+        skipSpace();
+        if (position_ != text_.size() || !std::isfinite(result)) {
+            throw std::invalid_argument("Invalid or out-of-range expression");
+        }
+        return result;
+    }
+
+private:
+    void skipSpace() {
+        while (position_ < text_.size() &&
+               std::isspace(static_cast<unsigned char>(text_[position_]))) ++position_;
+    }
+
+    bool take(char ch) {
+        skipSpace();
+        if (position_ == text_.size() || text_[position_] != ch) return false;
+        ++position_;
+        return true;
+    }
+
+    double sum() {
+        auto value = product();
+        for (;;) {
+            if (take('+')) value += product();
+            else if (take('-')) value -= product();
+            else return value;
+        }
+    }
+
+    double product() {
+        auto value = factor(0);
+        for (;;) {
+            if (take('*')) value *= factor(0);
+            else if (take('/')) {
+                const auto divisor = factor(0);
+                if (divisor == 0) throw std::invalid_argument("Division by zero");
+                value /= divisor;
+            } else return value;
+        }
+    }
+
+    double factor(int signs) {
+        if (signs > 64) throw std::invalid_argument("Too many unary operators");
+        if (take('+')) return factor(signs + 1);
+        if (take('-')) return -factor(signs + 1);
+        if (take('(')) {
+            if (++depth_ > 64) throw std::invalid_argument("Expression is nested too deeply");
+            const auto value = sum();
+            --depth_;
+            if (!take(')')) throw std::invalid_argument("Expected ')'");
+            return value;
+        }
+        skipSpace();
+        double value = 0;
+        const auto* start = text_.data() + position_;
+        const auto [end, error] = std::from_chars(start, text_.data() + text_.size(), value);
+        if (error != std::errc{} || !std::isfinite(value)) {
+            throw std::invalid_argument("Expected a finite number");
+        }
+        position_ += static_cast<std::size_t>(end - start);
+        return value;
+    }
+
+    std::string_view text_;
+    std::size_t position_ = 0;
+    int depth_ = 0;
+};
 }
 
-string Calculator::description() const{
-    return "Evaluate mathematical expressions involving numbers and arithmetic operators. "
-           "Use this tool only when the user explicitly asks to calculate or solve a mathematical expression. "
-           "NEVER use this tool for general questions, factual questions, or questions that do not require calculation.";
+std::string Calculator::name() const { return "calculator"; }
+
+std::string Calculator::description() const {
+    return "Evaluate arithmetic with +, -, *, /, decimal numbers, and parentheses.";
 }
 
-bool isValidExpression(const string& s) {
-    bool expectNumber = true;
-    bool hasNumber = false;
-    bool negative = false;
-
-    for (int i = 0; i < s.size(); i++) {
-        char c = s[i];
-        if (c == ' ') continue;
-        if (expectNumber) {
-            if (c == '-' && !negative) {
-                negative = true;
-                continue;
-            }
-            if (c < '0' || c > '9') return false;
-            while (i + 1 < s.size() &&
-                   s[i + 1] >= '0' &&
-                   s[i + 1] <= '9') {
-                i++;
-            }
-
-            expectNumber = false;
-            negative = false;
-            hasNumber = true;
+nlohmann::json Calculator::exec(nlohmann::json& args) {
+    try {
+        const auto expression = args.at("expression").get<std::string>();
+        if (expression.empty() || expression.size() > 4096) {
+            throw std::invalid_argument("Expression must be 1 to 4096 bytes");
         }
-        else {
-            if (c != '+' && c != '-' &&
-                c != '*' && c != '/') {
-                return false;
-            }
-            expectNumber = true;
-        }
+        return {{"success", true}, {"result", Expression(expression).evaluate()}};
+    } catch (const std::exception& error) {
+        return {{"success", false}, {"error", error.what()}};
     }
-    return hasNumber && !expectNumber;
-}
-
-nlohmann::json Calculator::exec(nlohmann::json& args) { // thuc hien tinh toan
-    string expression = args.at("expression").get<string>();
-    if (expression.empty()){
-        return {{"error","Biểu thức rỗng."}};
-    }
-    if (!isValidExpression(expression)){
-        return {{"error","Biểu thức không hợp lệ."}};
-    }
-    int n = expression.size();
-    long long nums[MAX_SIZE];
-    char ops[MAX_SIZE];
-    int p1 = 0; 
-    int p2 = 0;
-    int sign = 1;
-    string cur;
-    for (int i = n - 1; i >= 0; i--){
-        if (expression[i] == ' ') {
-            expression.pop_back();
-            n--;
-            continue;
-        }
-        else break;
-    }
-    for (int i = 0; i < n; i++){
-        char c = expression[i];
-        if (c == ' ') continue;
-
-        if (c >= '0' && c <= '9') cur.push_back(c);
-        if (
-            c == '+' ||
-            c == '-' || 
-            c == '*' || 
-            c == '/' || 
-            i == n - 1
-        ){
-            if (cur.empty()){
-                if (c == '*' || c == '/') return {{"error", "Biểu thức không hợp lệ."}};
-                if (c == '-'){
-                    if (sign == -1) sign = 1;
-                    else sign = -1;
-                }
-            }
-            else {
-                long long add = sign*stoll(cur);
-                sign = 1;
-                if (p1 == MAX_SIZE-1){
-                    return {{"error","Biểu thức quá dài."}};
-                }
-                nums[p1++] = add;
-                cur.clear();
-                if (i < n - 1) ops[p2++] = c;
-            }
-        }
-        else if (c < '0' || c > '9'){
-            return {{"error", "Biểu thức không hợp lệ."}};
-        }
-    }
-    long long result = 0;
-    for (int i = 0; i < p2; i++){
-        if (ops[i] == '*') {
-            nums[i+1] = nums[i]*nums[i+1];
-            nums[i] = 0;
-            if (i > 0 && ops[i-1] == '-'){
-                ops[i] = '-';
-            }
-            else ops[i] = '+';
-        }
-        if (ops[i] == '/'){
-            if (nums[i+1] == 0){
-                return {{"error","Không thể chia cho 0."}};
-            }
-            nums[i+1] = nums[i]/nums[i+1];
-            nums[i] = 0;
-            if (i > 0 && ops[i-1] == '-'){
-                ops[i] = '-';
-            }
-            else ops[i] = '+';
-        }
-    }
-    // for (int i = 0; i < p1; i++) {
-    //     cout << "nums[" << i << "] = " << nums[i] << endl;
-    // }
-    if (p1 > 0) result += nums[0];
-    for (int i = 0; i < p1 - 1; i++){
-        if (ops[i] == '+'){
-            result += nums[i+1];
-        }
-        else result -= nums[i+1];
-    }
-    return {
-        {"message", "Kết quả là:"},
-        {"result", result}
-    };
 }
 
 nlohmann::json Calculator::parameters() const {
-    return {
-        {"type", "object"},
-        {"properties", {
-            {"expression", {
-                {"type", "string"},
-                {"description", "Mathematical expression to calculate"}
-            }}
-        }},
-        {"required", {"expression"}}
-    };
+    return {{"type", "object"}, {"properties", {{"expression", {{"type", "string"}}}}},
+            {"required", {"expression"}}};
 }
-
-// int main() { // hàm main này để test calculator
-//     Calculator calc;
-
-//     nlohmann::json args = {
-//         {"expression", " "}
-//     };
-
-//     nlohmann::json result = calc.exec(args);
-
-//     cout << result.dump(4) << endl;
-
-//     return 0;
-// }

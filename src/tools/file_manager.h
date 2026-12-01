@@ -1,22 +1,22 @@
 #pragma once
-#include <string>
+
+#include <expected>
 #include <filesystem>
+#include <string>
 
-using namespace std;
-
-namespace fs = std::filesystem;
-
-struct FileResult{
-    bool success = true;
-    string content = "";
-    string error = "";
+struct FileResult {
+    bool success;
+    std::string content;
+    std::string error;
 };
 
-class FileManager{
-private:
-    fs::path _workspace;
+class FileManager {
 public:
-    FileManager(const fs::path &workspace);
-    FileResult readFile(const string& path);
-    FileResult writeFile(const string& path, const string& content);
+    explicit FileManager(const std::filesystem::path& workspace);
+    FileResult readFile(const std::string& path) const;
+    FileResult writeFile(const std::string& path, const std::string& content) const;
+
+private:
+    std::expected<std::filesystem::path, std::string> resolve(const std::string& path) const;
+    std::filesystem::path workspace_;
 };

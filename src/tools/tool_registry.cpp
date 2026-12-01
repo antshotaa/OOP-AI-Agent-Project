@@ -1,35 +1,33 @@
 #include "tool_registry.h"
+#include <utility>
 
-bool ToolRegistry::registerTool(unique_ptr<Tool> tool){
-    if (!tool) return false; 
-    for (const unique_ptr<Tool> &t :tools) { // nếu đã có tool rồi thì k thêm nữa
-        if (t->name() == tool->name()){
-            return false;
-        }
-    }
-    tools.push_back(move(tool));
-    return true;
+bool ToolPolicy::permits(const std::string& name) const {
+    return !deny.contains(name) && (allow.empty() || allow.contains(name));
 }
 
-Tool* ToolRegistry::getTool(const string& name){
-    for (const unique_ptr<Tool> &t :tools){ // lấy tool đơn giản
-        if (t->name() == name){
-            return t.get();
-        }
-    }
-    return NULL;
+ToolRegistry::ToolRegistry(ToolPolicy policy) : policy_(std::move(policy)) {}
+
+bool ToolRegistry::registerTool(std::unique_ptr<Tool> tool) {
+    if (!tool) return false;
+    const auto name = tool->name();
+    return !name.empty() && tools_.try_emplace(name, std::move(tool)).second;
 }
 
-nlohmann::json ToolRegistry::getToolDefinitions() const{
-    nlohmann::json definitions = nlohmann::json::array(); // tạo mảng json rỗng để điền thông tin vào
-    for (const unique_ptr<Tool>&t: tools){
+Tool* ToolRegistry::getTool(const std::string& name) const {
+    const auto& key = name == "Calculator" ? std::string("calculator") : name;
+    if (!policy_.permits(key)) return nullptr;
+    const auto it = tools_.find(key);
+    return it == tools_.end() ? nullptr : it->second.get();
+}
+
+nlohmann::json ToolRegistry::getToolDefinitions() const {
+    auto definitions = nlohmann::json::array();
+    for (const auto& [name, tool] : tools_) {
+        if (!policy_.permits(name)) continue;
         definitions.push_back({
             {"type", "function"},
-            {"function", {
-                {"name", t->name()},
-                {"description", t->description()},
-                {"parameters", t->parameters()}
-            }}
+            {"function", {{"name", name}, {"description", tool->description()},
+                          {"parameters", tool->parameters()}}}
         });
     }
     return definitions;

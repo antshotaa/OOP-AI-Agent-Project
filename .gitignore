@@ -1,34 +1,27 @@
-# Build directories
+# Build and runtime outputs
 build/
 build-vcpkg/
 cmake-build-*/
+.agent-runs/
+.agent-workspace/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+compile_commands.json
 
-# Compiled files
+# Compiled files and local tools
 *.exe
 *.dll
 *.obj
 *.o
 *.lib
 *.pdb
-*.ilkS
-
-# CMake generated files
-CMakeFiles/
-CMakeCache.txt
-cmake_install.cmake
-compile_commands.json
-
-# Visual Studio
+*.ilk
+*.log
+.idea/
 .vs/
 .vscode/
-
-# IDE temporary files
 *.user
 *.suo
-
-# Logs
-*.log
-
-# OS files
 .DS_Store
 Thumbs.db

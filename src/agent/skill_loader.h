@@ -1,5 +1,6 @@
 #pragma once
 
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -16,7 +17,7 @@ private:
     vector<Skill> _skills;
 
 public:
-    void loadSkills(const string& directory);
+    void loadSkills(const std::filesystem::path& directory);
     const Skill* selectSkill(const string& task) const;
     const Skill* findSkill(const string& name) const;
 };

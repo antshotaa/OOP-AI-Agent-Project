@@ -1,168 +1,177 @@
 #include "agent_loop.h"
-#include "loop_detector.h"
-#include <exception>
+
+#include <chrono>
 #include <iostream>
+#include <stdexcept>
+#include <utility>
 
-AgentLoop::AgentLoop(
-    LLMClient& client,
-    ToolRegistry& registry, 
-    SkillLoader& skillLoader, 
-    const string &systemPrompt,
-    int maxSteps) :
+using nlohmann::json;
+using Clock = std::chrono::steady_clock;
 
-    _client(client), 
-    _registry(registry), 
-    _maxSteps(maxSteps), 
-    _skillLoader(skillLoader),
-    _systemPrompt(systemPrompt)
-{
+namespace {
+constexpr std::size_t maxCallsPerTurn = 8;
 
-} 
+bool failed(const json& result) {
+    if (!result.is_object()) return false;
+    if (result.contains("success") && result["success"].is_boolean()) return !result["success"].get<bool>();
+    return result.contains("error") && !result["error"].is_null() && result["error"] != "";
+}
 
-string AgentLoop::run(nlohmann::json& history, const string& userInput){ 
-    history.push_back({ // đưa dữ liệu người dùng nhập vào vào lịch sử trò chuyện
-        {"role", "user"},
-        {"content", userInput}
-    });
+json toolMessage(const std::string& name, const json& result) {
+    return {{"role", "tool"}, {"tool_name", name},
+            {"content", result.dump(-1, ' ', false, json::error_handler_t::replace)}};
+}
 
-    // nhập system prompt vào đầu tiên, 
-    // làm thế này để trả history về trạng thái ban đầu đó là chỉ có system prompt
-    // nhằm xóa đi skill trước đó đã nhập vào
-    history[0]["content"] = _systemPrompt; 
-    const Skill* skill = _skillLoader.selectSkill(userInput); 
+std::int64_t readTokens(const json& response, const char* key) {
+    const auto it = response.find(key);
+    if (it == response.end() || !it->is_number_integer()) return 0;
+    const auto count = it->get<std::int64_t>();
+    return count > 0 && count <= 1000000000 ? count : 0;
+}
 
-    if (skill != nullptr) {
-        // sau đó là nhập skill cần thiết vào
-        history[0]["content"] += skill->content;
+bool normalizeCalls(json& calls) {
+    if (!calls.is_array() || calls.size() > maxCallsPerTurn) return false;
+    for (auto& call : calls) {
+        if (!call.is_object() || !call.contains("function") || !call["function"].is_object()) return false;
+        auto& function = call["function"];
+        if (!function.contains("name") || !function["name"].is_string() ||
+            function["name"].get_ref<const std::string&>().empty() || !function.contains("arguments")) {
+            return false;
+        }
+        auto& args = function["arguments"];
+        if (args.is_string()) args = json::parse(args.get_ref<const std::string&>(), nullptr, false);
+        if (!args.is_object()) return false;
     }
-    cout << "DEBUG active skill: " << (skill ? skill->name : "None") << endl;
-    LoopDetector loopDetector;
-    for (int step = 0; step < _maxSteps; step++){ // mỗi step là 1 lần gọi llm
-        nlohmann::json tools = _registry.getToolDefinitions();
+    return true;
+}
+}
 
-        nlohmann::json response = _client.chat(history,tools);
+AgentLoop::AgentLoop(LLMClient& client, const ToolRegistry& registry, const SkillLoader& skills,
+                     std::string systemPrompt, int maxSteps, LoopThresholds thresholds)
+    : client_(client), registry_(registry), skills_(skills), systemPrompt_(std::move(systemPrompt)),
+      maxSteps_(maxSteps), thresholds_(thresholds) {
+    if (maxSteps_ < 1 || maxSteps_ > 100) throw std::invalid_argument("max_steps must be 1-100");
+}
+
+json AgentLoop::observe(const json& history, const json& tools) { return client_.chat(history, tools); }
+
+json AgentLoop::act(const std::string& name, json arguments) {
+    try {
+        auto* tool = registry_.getTool(name);
+        if (!tool) return {{"error", "Tool unavailable or denied: " + name}};
+        return tool->exec(arguments);
+    } catch (const std::exception& error) {
+        return {{"error", error.what()}};
+    }
+}
+
+RunResult AgentLoop::run(json& history, const std::string& userInput,
+                         const std::vector<std::string>& images, const StepHook& onStep) {
+    static const json noCalls = json::array();
+    LoopDetector detector(thresholds_);
+    if (!history.is_array()) throw std::invalid_argument("Conversation history must be an array");
+
+    auto prompt = systemPrompt_;
+    const auto* skill = skills_.selectSkill(userInput);
+    const auto* recovery = skills_.findSkill("Error Recovery");
+    bool recoveryActive = recovery && skill == recovery;
+    if (skill) prompt += "\n\nActive skill: " + skill->name + "\n" + skill->content;
+    const json systemMessage = {{"role", "system"}, {"content", prompt}};
+    if (history.empty() || !history.front().is_object() || history.front().value("role", "") != "system") {
+        history.insert(history.begin(), systemMessage);
+    } else {
+        history[0] = systemMessage;
+    }
+
+    json user = {{"role", "user"}, {"content", userInput}};
+    if (!images.empty()) user["images"] = images;
+    history.push_back(std::move(user));
+    const auto tools = registry_.getToolDefinitions();
+
+    for (int i = 0; i < maxSteps_; ++i) {
+        const auto start = Clock::now();
+        Step step{i, {}, json::object(), json::array()};
+        const auto emit = [&] {
+            step.latencyMs = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - start).count();
+            if (onStep) onStep(step);
+        };
+        const auto error = [&](const std::string& status, const std::string& message) {
+            step.action = {{"type", "error"}, {"status", status}, {"message", message}};
+            emit();
+            return RunResult{false, status, message};
+        };
+
+        json response;
+        try {
+            response = observe(history, tools);
+        } catch (const std::exception& failure) {
+            return error("llm_error", failure.what());
+        }
+        step.tokens = readTokens(response, "prompt_eval_count") + readTokens(response, "eval_count");
         if (response.is_object() && response.contains("error")) {
-            if (response["error"].is_string()) {
-                return "Lỗi từ Ollama: " + response["error"];
+            return error("llm_error", response["error"].is_string()
+                ? response["error"].get<std::string>() : "LLM returned an invalid error");
+        }
+        if (!response.is_object() || !response.contains("message") || !response["message"].is_object()) {
+            return error("invalid_response", "LLM response does not contain a message");
+        }
+
+        auto message = std::move(response["message"]);
+        if (!message.contains("role") || message["role"] != "assistant" ||
+            (message.contains("content") && !message["content"].is_string())) {
+            return error("invalid_response", "Invalid assistant message");
+        }
+        const auto content = message.value("content", std::string{});
+        auto calls = message.contains("tool_calls") ? message["tool_calls"] : noCalls;
+        if (!normalizeCalls(calls)) return error("invalid_response", "Invalid assistant tool calls");
+        if (message.contains("thinking") && message["thinking"].is_string()) {
+            step.thought = message["thinking"].get<std::string>();
+        } else if (!calls.empty()) {
+            step.thought = content;
+        }
+
+        if (calls.empty()) {
+            if (content.empty()) return error("invalid_response", "LLM returned an empty answer");
+            if (response.contains("done_reason") && response["done_reason"] == "length") {
+                return error("token_limit", "LLM reached the output token limit before completing the answer");
             }
-            return "Ollama trả về lỗi không hợp lệ.";
+            step.action = {{"type", "final"}, {"answer", content}};
+            history.push_back(std::move(message));
+            emit();
+            return {true, "completed", content};
         }
-        if (!response.is_object() || !response.contains("message") ||
-            !response["message"].is_object()) {
-            return "Phản hồi từ LLM không hợp lệ.";
-        }
-        cout << "DEBUG response: " << response.dump(4) << endl; // dùng cho việc debug
 
-        if (response.contains("message") && 
-            response["message"].contains("tool_calls") && 
-            !response["message"]["tool_calls"].empty()) 
-        // check nếu có gọi tools thì sẽ thực thi tools
-        {
-            history.push_back(response["message"]); // thêm phản hồi của AI vào history trước
-
-            nlohmann::json calls = response["message"]["tool_calls"];
-            
-
-            for (int call_number = 0; call_number < calls.size(); call_number++)
-            // có thể có nhiều tool calls trong cùng 1 user input, nên phải duyệt từng cái
-            // chẳng hạn người dùng có thể hỏi 66*37 và 1907 + 2262 bằng mấy trong cùng 1 câu
-            {
-                // check điều kiện gọi tool thôi, không cần để ý lắm
-                if (!calls[call_number].is_object() ||
-                    !calls[call_number].contains("function") ||
-                    !calls[call_number]["function"].is_object()) {
-                    return "Cấu trúc tool call không hợp lệ.";
-                }
-                const nlohmann::json& function = calls[call_number]["function"];
-
-                if (!function.contains("name") ||
-                    !function["name"].is_string() ||
-                    !function.contains("arguments") ||
-                    !function["arguments"].is_object()) {
-                    return "Tên tool hoặc arguments không hợp lệ.";
-                }
-                // lấy tên và tham số cần thiết để thực thi tools
-                string toolName = function["name"];
-                nlohmann::json arguments = function["arguments"];
-
-                if (loopDetector.isLoop(toolName,arguments)){ // check vòng lặp vô hạn
-                    return "Phát hiện có vòng lặp. Ngừng thực thi.";
-                }
-                // chạy tools
-                Tool* tool = _registry.getTool(toolName);
-
-                nlohmann::json result;
-
-                if (tool) {
-                    try {
-                        result = tool->exec(arguments);
-                    }
-                    catch (const exception& e) {
-                        result = {
-                            {"error", e.what()}
-                        };
-                    }
-                    catch (...) {
-                        result = {
-                            {"error", "Unknown exception occurred."}
-                        };
-                    }
-                }
-                else {
-                    result = {
-                        {"error", "Không tìm thấy tool: " + toolName}
-                    };
-                }
-                cout << "DEBUG tool result: " << result.dump(4) << endl;
-                history.push_back({
-                    {"role", "tool"},
-                    {"tool_name", toolName},
-                    {"content", result.dump()}
-                });
-                if (result.is_object() && result.contains("success") && !result["success"].get<bool>()){
-                    const Skill* recovery = _skillLoader.findSkill("Error Recovery");
-                    if (recovery != nullptr){
-                        history[0]["content"] = history[0]["content"].get<string>() + "\n\nActive Skill: Error Recovery\n" + recovery->content;
-                        cout << "DEBUG: Error Recovery activated." << endl;
-                    }
-                    break;
+        message["tool_calls"] = calls;
+        history.push_back(std::move(message));
+        step.action = {{"type", "tool_calls"}, {"calls", calls}};
+        bool stopped = false;
+        for (const auto& call : calls) {
+            const auto& function = call["function"];
+            const auto& name = function["name"].get_ref<const std::string&>();
+            const auto& args = function["arguments"];
+            json result;
+            if (!stopped) {
+                if (const auto notice = detector.observe(name, args)) {
+                    std::clog << "Tool loop " << (notice->critical ? "critical" : "warning")
+                              << " (" << notice->pattern << "): " << name << '\n';
+                    step.action["loop_notices"].push_back(
+                        {{"tool", name}, {"pattern", notice->pattern}, {"critical", notice->critical}});
+                    stopped = notice->critical;
                 }
             }
-        }
-        else {
-            if (!response.contains("message") ||
-                !response["message"].is_object()) {
-                return "Phản hồi từ LLM không hợp lệ.";
+            result = stopped ? json{{"error", "Tool call skipped after loop detection"}, {"skipped", true}}
+                             : act(name, args);
+            step.toolResult.push_back(result);
+            history.push_back(toolMessage(name, result));
+
+            if (failed(result) && recovery && !recoveryActive && !stopped) {
+                prompt += "\n\nActive skill: " + recovery->name + "\n" + recovery->content;
+                history[0]["content"] = prompt;
+                recoveryActive = true;
             }
-            cout << "DEBUG message: " << response["message"].dump(4) << endl; // dùng cho việc debug
-            if (!response["message"].contains("content") ||
-                !response["message"]["content"].is_string()) {
-                return "Phản hồi từ LLM không có nội dung hợp lệ.";
-            }
-            return response["message"]["content"];
         }
+        emit();
+        if (stopped) return {false, "loop_detected", "Agent stopped after detecting a tool loop"};
     }
-    // hết số bước thực thi tool, gọi LLM thêm một lần để tổng hợp
-    nlohmann::json finalResponse =
-        _client.chat(history, nlohmann::json::array());
-    if (finalResponse.is_object() && finalResponse.contains("error")) {
-        if (finalResponse["error"].is_string()) {
-            return "Lỗi từ Ollama: " + finalResponse["error"];
-        }
-        return "Ollama trả về lỗi không hợp lệ.";
-    }
-    cout << "DEBUG final response: " << finalResponse.dump(4) << endl;
-
-    if (!finalResponse.is_object() ||
-        !finalResponse.contains("message") ||
-        !finalResponse["message"].is_object()) {
-        return "Phản hồi cuối cùng từ LLM không hợp lệ.";
-    }
-
-    if (!finalResponse["message"].contains("content") ||
-        !finalResponse["message"]["content"].is_string()) {
-        return "LLM không trả về câu trả lời cuối cùng hợp lệ.";
-    }
-
-    return finalResponse["message"]["content"].get<string>();
+    return {false, "step_limit", "Agent reached its maximum number of steps"};
 }
