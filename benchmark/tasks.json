@@ -1,0 +1,307 @@
+[
+  {
+    "id": "easy_calc",
+    "difficulty": "easy",
+    "description": "Addition and multiplication",
+    "instruction": "Use the calculator to calculate (15 + 2) * 9. Answer with the result.",
+    "eval_type": "functional",
+    "max_steps": 8,
+    "criteria": {
+      "checks": [
+        {
+          "type": "tool_count",
+          "tool": "calculator"
+        },
+        {
+          "type": "answer_regex",
+          "pattern": "\\b153\\b"
+        }
+      ]
+    }
+  },
+  {
+    "id": "easy_read",
+    "difficulty": "easy",
+    "description": "Read a code from a fixture",
+    "instruction": "Open note.txt using read_file and tell me the reference code in that file.",
+    "eval_type": "keyword",
+    "max_steps": 5,
+    "fixtures": {
+      "note.txt": "Reference code: ORBIT-742."
+    },
+    "criteria": {
+      "keywords": [
+        "ORBIT-742"
+      ]
+    }
+  },
+  {
+    "id": "easy_write",
+    "difficulty": "easy",
+    "description": "Create a text file",
+    "instruction": "Use write_file to create greeting.txt containing exactly READY, with no newline. Then confirm.",
+    "eval_type": "functional",
+    "max_steps": 8,
+    "criteria": {
+      "checks": [
+        {
+          "type": "tool_count",
+          "tool": "write_file"
+        },
+        {
+          "type": "file_equals",
+          "path": "greeting.txt",
+          "content": "READY"
+        }
+      ]
+    }
+  },
+  {
+    "id": "easy_time",
+    "difficulty": "easy",
+    "description": "Return the current UTC time",
+    "instruction": "Use current_time and return its exact UTC timestamp including T and Z.",
+    "eval_type": "functional",
+    "max_steps": 8,
+    "criteria": {
+      "checks": [
+        {
+          "type": "tool_count",
+          "tool": "current_time"
+        },
+        {
+          "type": "answer_regex",
+          "pattern": "\\b\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z\\b"
+        }
+      ]
+    }
+  },
+  {
+    "id": "medium_inventory",
+    "difficulty": "medium",
+    "description": "Read, calculate, and write",
+    "instruction": "Read inventory.txt. Multiply crates by units_per_crate with the calculator. Write the integer result alone into count.txt, no newline.",
+    "eval_type": "functional",
+    "max_steps": 8,
+    "criteria": {
+      "checks": [
+        {
+          "type": "tool_count",
+          "tool": "read_file",
+          "arguments": {
+            "path": "inventory.txt"
+          }
+        },
+        {
+          "type": "tool_count",
+          "tool": "calculator"
+        },
+        {
+          "type": "tool_count",
+          "tool": "write_file"
+        },
+        {
+          "type": "file_equals",
+          "path": "count.txt",
+          "content": "84"
+        }
+      ]
+    },
+    "fixtures": {
+      "inventory.txt": "crates: 7\nunits_per_crate: 12\n"
+    }
+  },
+  {
+    "id": "medium_memory",
+    "difficulty": "medium",
+    "description": "Save then search local memory",
+    "instruction": "Use memory_save to store key session_code with value COBALT-391. Then call memory_search with query session_code and report the retrieved code.",
+    "eval_type": "functional",
+    "max_steps": 8,
+    "criteria": {
+      "checks": [
+        {
+          "type": "tool_count",
+          "tool": "memory_save",
+          "arguments": {
+            "key": "session_code",
+            "value": "COBALT-391"
+          }
+        },
+        {
+          "type": "tool_count",
+          "tool": "memory_search"
+        },
+        {
+          "type": "answer_regex",
+          "pattern": "\\bCOBALT-391\\b"
+        }
+      ]
+    }
+  },
+  {
+    "id": "medium_edit",
+    "difficulty": "medium",
+    "description": "Perform a conditional edit",
+    "instruction": "Read deploy.txt. If the status is draft, use edit_file to change only draft to ready. Otherwise leave the file as is.",
+    "eval_type": "functional",
+    "max_steps": 8,
+    "criteria": {
+      "checks": [
+        {
+          "type": "tool_count",
+          "tool": "read_file"
+        },
+        {
+          "type": "tool_count",
+          "tool": "edit_file"
+        },
+        {
+          "type": "file_equals",
+          "path": "deploy.txt",
+          "content": "status=ready\nowner=workshop\n"
+        }
+      ]
+    },
+    "fixtures": {
+      "deploy.txt": "status=draft\nowner=workshop\n"
+    }
+  },
+  {
+    "id": "medium_diagnostic",
+    "difficulty": "medium",
+    "description": "Save output after checking exit status",
+    "instruction": "Use exec with command 'echo hello'. If it succeeds, save its single output word, without a newline, to diagnostic.txt and report it.",
+    "eval_type": "functional",
+    "max_steps": 8,
+    "criteria": {
+      "checks": [
+        {
+          "type": "tool_count",
+          "tool": "exec",
+          "arguments": {
+            "command": "echo hello"
+          }
+        },
+        {
+          "type": "tool_count",
+          "tool": "write_file"
+        },
+        {
+          "type": "file_equals",
+          "path": "diagnostic.txt",
+          "content": "hello"
+        }
+      ]
+    }
+  },
+  {
+    "id": "hard_shipping",
+    "difficulty": "hard",
+    "description": "Select an order and calculate a conditional total",
+    "instruction": "Read order.txt and prices.txt. Use the calculator for the subtotal of the selected item. If the subtotal is at least 50, shipping is free. Otherwise add 5 using the calculator. Save the final total as an integer in total.txt, no newline. Leave the input files alone.",
+    "eval_type": "functional",
+    "max_steps": 10,
+    "criteria": {
+      "checks": [
+        {
+          "type": "tool_count",
+          "tool": "read_file",
+          "arguments": {
+            "path": "order.txt"
+          }
+        },
+        {
+          "type": "tool_count",
+          "tool": "read_file",
+          "arguments": {
+            "path": "prices.txt"
+          }
+        },
+        {
+          "type": "tool_count",
+          "tool": "calculator",
+          "min": 2
+        },
+        {
+          "type": "tool_count",
+          "tool": "write_file"
+        },
+        {
+          "type": "file_equals",
+          "path": "total.txt",
+          "content": "41"
+        }
+      ]
+    },
+    "fixtures": {
+      "order.txt": "sku=B\nquantity=3\n",
+      "prices.txt": "A=18\nB=12\nC=27\n"
+    }
+  },
+  {
+    "id": "hard_archive",
+    "difficulty": "hard",
+    "description": "Choose a fixture and persist a verified result",
+    "instruction": "Read index.txt to find the active file. Read that file and use the calculator to add its two values. If the sum is greater than 10, write PASS to audit.txt, otherwise write REVIEW. Write the word alone, no newline. Save the sum as a string under memory key audit_total, then search for audit_total and report the retrieved value.",
+    "eval_type": "functional",
+    "max_steps": 12,
+    "criteria": {
+      "checks": [
+        {
+          "type": "tool_count",
+          "tool": "read_file",
+          "arguments": {
+            "path": "index.txt"
+          }
+        },
+        {
+          "type": "tool_count",
+          "tool": "read_file",
+          "arguments": {
+            "path": "batch-b.txt"
+          }
+        },
+        {
+          "type": "tool_count",
+          "tool": "read_file",
+          "arguments": {
+            "path": "batch-a.txt"
+          },
+          "min": 0,
+          "max": 0
+        },
+        {
+          "type": "tool_count",
+          "tool": "calculator"
+        },
+        {
+          "type": "tool_count",
+          "tool": "memory_save",
+          "arguments": {
+            "key": "audit_total",
+            "value": "17"
+          }
+        },
+        {
+          "type": "tool_count",
+          "tool": "memory_search"
+        },
+        {
+          "type": "file_equals",
+          "path": "audit.txt",
+          "content": "PASS"
+        },
+        {
+          "type": "answer_regex",
+          "pattern": "\\b17\\b"
+        }
+      ]
+    },
+    "fixtures": {
+      "index.txt": "active=batch-b.txt\n",
+      "batch-a.txt": "values: 1 and 2\n",
+      "batch-b.txt": "values: 8 and 9\n"
+    }
+  }
+]
