@@ -91,6 +91,7 @@ Mỗi đợt tạo `batch-…/results.json` và các tệp `trajectory_<id>.json
 
 - [Báo cáo đồ án](docs/report.md)
 - [Bốn sơ đồ Mermaid](docs/architecture.md)
-- [Benchmark đã chạy với qwen2.5:3b](benchmark/results/qwen2.5-3b/results.json)
+- [Kết quả mới nhất với qwen2.5:3b — 8/10](benchmark/results/qwen2.5-3b-sequenced/results.json)
+- [Kết quả của mốc cơ sở — 6/10](benchmark/results/qwen2.5-3b/results.json)
 - [Ollama Chat API](https://docs.ollama.com/api/chat)
 - [SearXNG Search API](https://docs.searxng.org/dev/search_api.html)

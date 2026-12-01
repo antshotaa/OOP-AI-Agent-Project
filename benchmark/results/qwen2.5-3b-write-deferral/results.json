@@ -1,0 +1,132 @@
+{
+  "by_difficulty": {
+    "easy": {
+      "passed": 4,
+      "total": 4
+    },
+    "hard": {
+      "passed": 1,
+      "total": 2
+    },
+    "medium": {
+      "passed": 1,
+      "total": 4
+    }
+  },
+  "model": "qwen2.5:3b",
+  "passed": 6,
+  "success_rate": 0.6,
+  "tasks": [
+    {
+      "detail": "All functional checks passed",
+      "difficulty": "easy",
+      "eval_type": "functional",
+      "id": "easy_calc",
+      "passed": true,
+      "status": "completed",
+      "total_time_ms": 33134,
+      "total_tokens": 2217,
+      "trajectory": "trajectory_easy_calc.json"
+    },
+    {
+      "detail": "All keywords found in final answer",
+      "difficulty": "easy",
+      "eval_type": "keyword",
+      "id": "easy_read",
+      "passed": true,
+      "status": "completed",
+      "total_time_ms": 20541,
+      "total_tokens": 2398,
+      "trajectory": "trajectory_easy_read.json"
+    },
+    {
+      "detail": "All functional checks passed",
+      "difficulty": "easy",
+      "eval_type": "functional",
+      "id": "easy_write",
+      "passed": true,
+      "status": "completed",
+      "total_time_ms": 5773,
+      "total_tokens": 2416,
+      "trajectory": "trajectory_easy_write.json"
+    },
+    {
+      "detail": "All functional checks passed",
+      "difficulty": "easy",
+      "eval_type": "functional",
+      "id": "easy_time",
+      "passed": true,
+      "status": "completed",
+      "total_time_ms": 19941,
+      "total_tokens": 2192,
+      "trajectory": "trajectory_easy_time.json"
+    },
+    {
+      "detail": "loop_detected",
+      "difficulty": "medium",
+      "eval_type": "functional",
+      "id": "medium_inventory",
+      "passed": false,
+      "status": "loop_detected",
+      "total_time_ms": 89586,
+      "total_tokens": 5695,
+      "trajectory": "trajectory_medium_inventory.json"
+    },
+    {
+      "detail": "Unexpected count for memory_save: 0",
+      "difficulty": "medium",
+      "eval_type": "functional",
+      "id": "medium_memory",
+      "passed": false,
+      "status": "completed",
+      "total_time_ms": 84720,
+      "total_tokens": 9513,
+      "trajectory": "trajectory_medium_memory.json"
+    },
+    {
+      "detail": "Unexpected count for edit_file: 0",
+      "difficulty": "medium",
+      "eval_type": "functional",
+      "id": "medium_edit",
+      "passed": false,
+      "status": "completed",
+      "total_time_ms": 26925,
+      "total_tokens": 2476,
+      "trajectory": "trajectory_medium_edit.json"
+    },
+    {
+      "detail": "All functional checks passed",
+      "difficulty": "medium",
+      "eval_type": "functional",
+      "id": "medium_diagnostic",
+      "passed": true,
+      "status": "completed",
+      "total_time_ms": 16144,
+      "total_tokens": 3807,
+      "trajectory": "trajectory_medium_diagnostic.json"
+    },
+    {
+      "detail": "All functional checks passed",
+      "difficulty": "hard",
+      "eval_type": "functional",
+      "id": "hard_shipping",
+      "passed": true,
+      "status": "completed",
+      "total_time_ms": 83949,
+      "total_tokens": 13476,
+      "trajectory": "trajectory_hard_shipping.json"
+    },
+    {
+      "detail": "Unexpected count for read_file: 0",
+      "difficulty": "hard",
+      "eval_type": "functional",
+      "id": "hard_archive",
+      "passed": false,
+      "status": "completed",
+      "total_time_ms": 83187,
+      "total_tokens": 7355,
+      "trajectory": "trajectory_hard_archive.json"
+    }
+  ],
+  "total": 10
+}

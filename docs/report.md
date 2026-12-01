@@ -74,6 +74,26 @@ Các lượt đo dùng `qwen2.5:3b`, Ollama 0.12.11 chạy cục bộ trên CPU,
 | `hard_shipping` | Model đọc đúng hai tệp nhưng gửi calculator các số khác với dữ liệu. `total.txt` chứa `35`, giá trị dự kiến là `41`. | Trích SKU, số lượng và đơn giá trước khi lập biểu thức. So sánh subtotal với ngưỡng rồi mới cộng phí. |
 | `hard_archive` | Model đọc `index.txt`, bỏ qua `batch-b.txt` và gửi biểu thức chứa tên hàm vào calculator. Memory lưu `0` thay cho `17`. | Gọi `read_file` riêng để mở tệp đã chọn trước khi tính và lưu kết quả. |
 
+### Thử nghiệm hoãn mọi lệnh ghi trong lượt gộp
+
+Phiên bản `0146a1b` thêm tên tool và dữ liệu nguồn vào kết quả. Phiên bản này hoãn mọi lệnh ghi cùng lượt với tool khác. `medium_diagnostic` và `hard_shipping` chuyển sang đạt. `medium_memory` trượt vì lệnh lưu liên tục bị hoãn, còn `medium_edit` dừng ở câu trả lời mô tả thao tác sửa tệp. Tổng vẫn là 6/10. [Kết quả và trajectory của thử nghiệm](../benchmark/results/qwen2.5-3b-write-deferral/)
+
+### Kết quả sau khi thực thi theo nhóm
+
+| Độ khó | Mốc cơ sở | Hoãn mọi lệnh ghi trong lượt gộp | Thực thi theo nhóm |
+| --- | ---: | ---: | ---: |
+| Dễ | 4/4 | 4/4 | 4/4 |
+| Trung bình | 2/4 | 1/4 | 4/4 |
+| Khó | 0/2 | 1/2 | 0/2 |
+| **Tổng** | **6/10 (60%)** | **6/10 (60%)** | **8/10 (80%)** |
+
+Phiên bản `140bfcd` chạy đủ bốn bài trung bình. Ở `medium_inventory`, agent đọc `inventory.txt`, tính `7 * 12` và ghi đúng `84` vào `count.txt`. Trajectory cũng cho thấy một lệnh lưu bộ nhớ dư và câu trả lời nhầm giá trị `84` với số byte. Tiêu chí của bài kiểm tra nội dung tệp.
+
+- `hard_shipping` đọc đúng hai tệp. Khi lập biểu thức, model dùng số khác với dữ liệu. Lệnh ghi `total.txt` bị hoãn và model kết thúc trước khi gửi lại.
+- `hard_archive` đọc `index.txt` rồi bỏ qua `batch-b.txt`. Lệnh lưu `audit_total` bị hoãn và cuối cùng truy vấn bộ nhớ trả danh sách trống.
+
+[Kết quả JSON và 10 trajectory của phiên bản đạt 80%](../benchmark/results/qwen2.5-3b-sequenced/)
+
 Kiểm thử HTTP dùng server giả lập cho SearXNG và phần gửi ảnh. Benchmark trên đánh giá các bài văn bản.
 
 ## Tự đánh giá theo rubric

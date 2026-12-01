@@ -1,0 +1,132 @@
+{
+  "by_difficulty": {
+    "easy": {
+      "passed": 4,
+      "total": 4
+    },
+    "hard": {
+      "passed": 0,
+      "total": 2
+    },
+    "medium": {
+      "passed": 4,
+      "total": 4
+    }
+  },
+  "model": "qwen2.5:3b",
+  "passed": 8,
+  "success_rate": 0.8,
+  "tasks": [
+    {
+      "detail": "All functional checks passed",
+      "difficulty": "easy",
+      "eval_type": "functional",
+      "id": "easy_calc",
+      "passed": true,
+      "status": "completed",
+      "total_time_ms": 25812,
+      "total_tokens": 1885,
+      "trajectory": "trajectory_easy_calc.json"
+    },
+    {
+      "detail": "All keywords found in final answer",
+      "difficulty": "easy",
+      "eval_type": "keyword",
+      "id": "easy_read",
+      "passed": true,
+      "status": "completed",
+      "total_time_ms": 23180,
+      "total_tokens": 2064,
+      "trajectory": "trajectory_easy_read.json"
+    },
+    {
+      "detail": "All functional checks passed",
+      "difficulty": "easy",
+      "eval_type": "functional",
+      "id": "easy_write",
+      "passed": true,
+      "status": "completed",
+      "total_time_ms": 22378,
+      "total_tokens": 4877,
+      "trajectory": "trajectory_easy_write.json"
+    },
+    {
+      "detail": "All functional checks passed",
+      "difficulty": "easy",
+      "eval_type": "functional",
+      "id": "easy_time",
+      "passed": true,
+      "status": "completed",
+      "total_time_ms": 21784,
+      "total_tokens": 1894,
+      "trajectory": "trajectory_easy_time.json"
+    },
+    {
+      "detail": "All functional checks passed",
+      "difficulty": "medium",
+      "eval_type": "functional",
+      "id": "medium_inventory",
+      "passed": true,
+      "status": "completed",
+      "total_time_ms": 77779,
+      "total_tokens": 7529,
+      "trajectory": "trajectory_medium_inventory.json"
+    },
+    {
+      "detail": "All functional checks passed",
+      "difficulty": "medium",
+      "eval_type": "functional",
+      "id": "medium_memory",
+      "passed": true,
+      "status": "completed",
+      "total_time_ms": 29753,
+      "total_tokens": 3118,
+      "trajectory": "trajectory_medium_memory.json"
+    },
+    {
+      "detail": "All functional checks passed",
+      "difficulty": "medium",
+      "eval_type": "functional",
+      "id": "medium_edit",
+      "passed": true,
+      "status": "completed",
+      "total_time_ms": 38149,
+      "total_tokens": 4587,
+      "trajectory": "trajectory_medium_edit.json"
+    },
+    {
+      "detail": "All functional checks passed",
+      "difficulty": "medium",
+      "eval_type": "functional",
+      "id": "medium_diagnostic",
+      "passed": true,
+      "status": "completed",
+      "total_time_ms": 13734,
+      "total_tokens": 3254,
+      "trajectory": "trajectory_medium_diagnostic.json"
+    },
+    {
+      "detail": "Unexpected count for write_file: 0",
+      "difficulty": "hard",
+      "eval_type": "functional",
+      "id": "hard_shipping",
+      "passed": false,
+      "status": "completed",
+      "total_time_ms": 45795,
+      "total_tokens": 5746,
+      "trajectory": "trajectory_hard_shipping.json"
+    },
+    {
+      "detail": "Unexpected count for read_file: 0",
+      "difficulty": "hard",
+      "eval_type": "functional",
+      "id": "hard_archive",
+      "passed": false,
+      "status": "completed",
+      "total_time_ms": 41081,
+      "total_tokens": 7435,
+      "trajectory": "trajectory_hard_archive.json"
+    }
+  ],
+  "total": 10
+}
