@@ -147,16 +147,20 @@ RunResult AgentLoop::run(json& history, const std::string& userInput,
         message["tool_calls"] = calls;
         history.push_back(std::move(message));
         step.action = {{"type", "tool_calls"}, {"calls", calls}};
+        const auto& firstName = calls.front()["function"]["name"].get_ref<const std::string&>();
+        const auto* firstTool = registry_.getTool(firstName);
+        bool canContinueBatch = firstTool && !firstTool->mutatesState();
+        std::size_t processed = 0;
         bool stopped = false;
         for (const auto& call : calls) {
             const auto& function = call["function"];
             const auto& name = function["name"].get_ref<const std::string&>();
             const auto& args = function["arguments"];
-            const auto* tool = stopped ? nullptr : registry_.getTool(name);
-            if (calls.size() > 1 && tool && tool->mutatesState()) {
+            if (processed++ > 0 && !stopped && (!canContinueBatch || name != firstName)) {
+                canContinueBatch = false;
                 const json result = {{"success", false}, {"skipped", true},
-                    {"error", "This operation was not executed. Read the other tool results, then call " +
-                              name + " by itself with exact arguments."}};
+                    {"error", "Deferred. Read the earlier tool results before calling " +
+                              name + " with concrete arguments."}};
                 step.toolResult.push_back(result);
                 history.push_back(toolMessage(name, result));
                 continue;

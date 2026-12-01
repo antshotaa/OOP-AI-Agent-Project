@@ -147,8 +147,8 @@ sequenceDiagram
                     A->>A: Ghi skipped cho các call còn lại
                 else Có thể tiếp tục
                     A->>R: getTool(name)
-                    alt Lệnh ghi trong lượt có nhiều tool
-                        A->>A: Hoãn lệnh ghi, ghi tool message yêu cầu gửi lại
+                    alt Lời gọi nằm sau nhóm đầu của lượt
+                        A->>A: Hoãn lời gọi và ghi tool message
                     else Tool được phép
                         A->>T: exec(args)
                         T-->>A: Kết quả hoặc lỗi

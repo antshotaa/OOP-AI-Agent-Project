@@ -46,7 +46,7 @@ Curl và SQLite được giải phóng bằng RAII, kể cả khi HTTP request, 
 
 - Model có thể trả nhiều tool calls cùng lượt hoặc lặp lại một thao tác. Agent xác thực cả nhóm trước khi nhận yêu cầu thực thi và luôn tạo tool message tương ứng, kể cả khi một call lỗi hoặc bị dừng vì vòng lặp.
 - Template của Qwen2.5 chỉ hiển thị `content` từ tool message. JSON bên trong trường này chứa tên tool, đường dẫn khi đọc tệp và biểu thức khi tính để model nối từng kết quả với đúng lời gọi.
-- Tool có thể khai báo rằng nó thay đổi trạng thái. Agent hoãn lệnh ghi nếu model gửi chung với các tool khác, để model có cơ hội đọc kết quả rồi gửi lại lệnh riêng với tham số cụ thể.
+- Tool có thể khai báo rằng nó thay đổi trạng thái. Mỗi lượt chỉ chạy nhóm đầu tiên cùng một tool chỉ đọc, hoặc một thao tác ghi nếu đó là lời gọi đầu tiên. Những lời gọi sau được hoãn để model đọc kết quả rồi gửi lại nếu cần.
 - Trạng thái từ bài chạy trước có thể làm sai phép đo. Harness cấp workspace và SQLite mới, nạp fixtures rồi dùng history trống cho mỗi bài.
 - Câu trả lời đúng từ khóa có thể che giấu thao tác tệp sai. Các bài tác động lên tệp kiểm tra nội dung thực tế và số lần gọi công cụ, song song với việc kiểm tra câu trả lời khi đề bài yêu cầu.
 

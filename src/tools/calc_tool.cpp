@@ -71,7 +71,7 @@ private:
         const auto* start = text_.data() + position_;
         const auto [end, error] = std::from_chars(start, text_.data() + text_.size(), value);
         if (error != std::errc{} || !std::isfinite(value)) {
-            throw std::invalid_argument("Expected a finite number");
+            throw std::invalid_argument("Expected a number. Substitute the actual values from the previous tool results.");
         }
         position_ += static_cast<std::size_t>(end - start);
         return value;

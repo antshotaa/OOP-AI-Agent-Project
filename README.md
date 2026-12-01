@@ -81,7 +81,7 @@ $env:OLLAMA_MODEL = 'gemma4:e2b'
 
 Ba công cụ cuối vận dụng các nhóm công cụ trạng thái phiên, sửa tệp và xử lý ảnh. [Danh mục công cụ OpenClaw](https://docs.openclaw.ai/tools)
 
-Agent có thể xử lý nhiều tool chỉ đọc trong một lượt. `write_file`, `edit_file` và `memory_save` chạy ở lượt riêng để model nhận kết quả từ các bước trước khi ghi. Nếu model gửi lệnh ghi chung với tool khác, trajectory ghi `skipped: true` cho lệnh đó và tool message báo cách gửi lại.
+Trong một lượt, agent thực thi nhóm lời gọi liên tiếp đầu tiên tới cùng một tool chỉ đọc. Nếu lời gọi đầu là `write_file`, `edit_file` hoặc `memory_save`, agent chỉ chạy lời gọi đó. Những lời gọi còn lại được ghi `skipped: true` trong trajectory để model có thể gửi lại sau khi nhận kết quả.
 
 ## Benchmark và tài liệu
 

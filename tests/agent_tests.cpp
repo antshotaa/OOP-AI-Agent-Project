@@ -155,8 +155,9 @@ void testAgent(const fs::path& temp, const SkillLoader& skills) {
 
     Replay deferred;
     deferred.replies = {
-        turn(json::array({call("write_file", {{"path", "result.txt"}, {"contents", "guessed"}}),
-                          call("calculator", {{"expression", "6 * 7"}})})),
+        turn(json::array({call("calculator", {{"expression", "6 * 7"}}),
+                          call("write_file", {{"path", "result.txt"}, {"contents", "guessed"}}),
+                          call("calculator", {{"expression", "40 + 2"}})})),
         turn(json::array({call("write_file", {{"path", "result.txt"}, {"contents", "42"}})})),
         final("Saved 42")
     };
@@ -164,8 +165,8 @@ void testAgent(const fs::path& temp, const SkillLoader& skills) {
     history = json::array();
     check(guarded.run(history, "Save the calculated result", {}, [&](const Step& step) {
         if (step.id == 0) {
-            check(step.toolResult[0].value("skipped", false) && step.toolResult[1]["result"] == 42,
-                  "Defer a write in a tool batch and run the read-only call");
+            check(step.toolResult[0]["result"] == 42 && step.toolResult[1].value("skipped", false) &&
+                  step.toolResult[2].value("skipped", false), "Only the first read-only group runs");
             check(!env.files().readFile("result.txt").success, "Deferred call leaves no file");
         } else if (step.id == 1) {
             check(step.toolResult[0]["path"] == "result.txt" && step.toolResult[0]["bytes_written"] == 2,
