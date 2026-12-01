@@ -1,351 +1,94 @@
-# AI Agent Framework in C++
+# OOP AI Agent
 
-## 1. Introduction
+Framework C++ cho đồ án Lập trình hướng đối tượng. Agent dùng Ollama `/api/chat` để xử lý văn bản hoặc ảnh, thực thi công cụ, lưu lịch sử hội thoại và ghi quỹ đạo chạy. Benchmark chạy mỗi bài trong thư mục riêng và xuất kết quả JSON.
 
-AI Agent Framework is a C++17 project developed as part of an Object-Oriented Programming (OOP) course.
+## Yêu cầu
 
-The project aims to build a simplified AI Agent framework from scratch, inspired by frameworks such as LangChain and OpenClaw.
+- CMake 3.25+, Ninja hoặc trình tạo build tương đương.
+- GCC 15+ là cấu hình C++26 đã kiểm thử. Có thể cấu hình `-DCMAKE_CXX_STANDARD=23` nếu trình biên dịch hỗ trợ `std::expected` và `resize_and_overwrite`.
+- libcurl, nlohmann/json 3.11+ và SQLite3.
+- Ollama và một mô hình hỗ trợ tool calling để chạy agent và benchmark. Build và CTest có thể chạy offline sau khi cài thư viện.
 
-It connects to locally hosted Large Language Models (LLMs) through the Ollama API. The framework also provides a tool system that allows an AI Agent to request and execute external functions.
+### Windows với MSYS2 UCRT64
 
-Unlike a traditional chatbot that only generates text, an AI Agent can decide when a tool is needed, request its execution, receive the result, and use that result to continue the conversation.
-
-The main objective is to understand the architecture and implementation of an AI Agent using C++ and Object-Oriented Programming principles.
-
-## 2. Features
-
-### Implemented
-
-- **LLM Client:** Communicates with locally hosted language models through the Ollama API.
-- **Tool Interface:** Defines a common interface for tools.
-- **Tool Registry:** Registers tools and retrieves them by name.
-- **Calculator Tool:** Evaluates arithmetic expressions.
-- **Agent Loop:** Coordinates communication between the LLM and registered tools.
-- **Multiple Tool Calls:** Processes multiple tool calls returned in one LLM response.
-- **Loop Detection:** Detects repeated calls with the same tool name and arguments.
-- **System Prompt:** Loads the assistant's base instructions from an external text file.
-- **Skill Loader:** Loads Markdown-based Skill files and provides keyword-based Skill selection.
-- **Skill Injection:** Adds the selected Skill's instructions to the system prompt before sending a request to the LLM.
-
-### In Progress
-
-- **Automatic Error Recovery**
-  - Detect tool execution errors.
-  - Activate the Error Recovery Skill automatically.
-  - Allow the Agent to analyze errors and decide whether recovery is possible.
-
-- **Tool System**
-  - Implement additional tools.
-  - Improve argument validation and tool error reporting.
-
-- **Agent Reliability**
-  - Improve loop detection.
-  - Improve JSON response validation.
-  - Handle failures and edge cases in the Agent Loop.
-
-- **Harness and Evaluation**
-  - Complete `HarnessRunner`.
-  - Implement trajectory recording and evaluators.
-  - Run benchmark tasks and produce evaluation results.
-
-- **Testing**
-  - Add unit and integration tests.
-  - Test normal execution, tool failures, invalid responses, and recovery behavior.
-
-## 3. Technologies
-
-| Technology | Purpose |
-|---|---|
-| C++17 | Main programming language |
-| Ollama | Local LLM runtime |
-| Qwen | Language model |
-| libcurl | HTTP communication |
-| nlohmann/json | JSON processing |
-| CMake | Build system |
-| vcpkg | Windows dependency management |
-| Visual Studio Build Tools | MSVC compiler |
-
-## 4. Project Structure
-
-```text
-Agent_25120015/
-│
-├── src/
-│   ├── agent/
-│   │   ├── agent_loop.h
-│   │   ├── agent_loop.cpp
-│   │   ├── loop_detector.h
-│   │   ├── loop_detector.cpp
-│   │   ├── skill_loader.h
-│   │   └── skill_loader.cpp
-│   │
-│   ├── client/
-│   │   ├── llm_client.h
-│   │   ├── ollama_client.h
-│   │   └── ollama_client.cpp
-│   │
-│   ├── tools/
-│   │   ├── tool.h
-│   │   ├── tool_registry.h
-│   │   ├── tool_registry.cpp
-│   │   ├── calc_tool.h
-│   │   └── calc_tool.cpp
-│   │
-│   ├── harness/
-│   │   ├── harness_runner.h
-│   │   ├── harness_runner.cpp
-│   │   ├── evaluator.h
-│   │   ├── placeholder_evaluator.cpp
-│   │   ├── trajectory.h
-│   │   └── trajectory.cpp
-│   │
-│   └── main.cpp
-│
-├── skills/
-│   ├── error_recovery.md
-│   ├── task_planner.md
-│   └── placeholder.md
-│
-├── benchmark/
-│   ├── run_eval.cpp
-│   └── tasks.json
-│
-├── system_prompt.txt
-├── skill_format_instructions.txt
-├── CMakeLists.txt
-├── README.md
-└── .gitignore
-```
-
-### Main Components
-
-- **OllamaClient:** Sends chat requests to Ollama and receives model responses.
-- **Tool:** Abstract interface implemented by individual tools.
-- **ToolRegistry:** Owns registered tools and provides tool definitions to the LLM.
-- **AgentLoop:** Manages the interaction cycle between the user, LLM, and tools.
-- **LoopDetector:** Detects repeated tool calls.
-- **SkillLoader:** Loads Skill files and selects a Skill based on the user's request.
-- **Harness:** Intended to run benchmark tasks and evaluate Agent behavior.
-
-## 5. Requirements
-
-- Windows 10 or later, or a compatible Linux environment.
-- C++17 compiler.
-- CMake 3.20 or later.
-- Git.
-- Ollama.
-- A compatible Ollama model.
-- libcurl.
-- nlohmann/json.
-
-## 6. Installation and Setup
-
-### Step 1: Clone the repository
+Trong terminal **MSYS2 UCRT64**, tại thư mục gốc của repo:
 
 ```bash
-git clone <YOUR_REPOSITORY_URL>
-cd Agent_25120015
+pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-curl mingw-w64-ucrt-x86_64-nlohmann-json mingw-w64-ucrt-x86_64-sqlite3
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
 ```
 
-### Step 2: Install dependencies
+### Linux
 
-#### Windows
-
-Install Visual Studio 2022 Build Tools with the C++ workload, CMake, and vcpkg.
-
-Install the required libraries:
-
-```powershell
-vcpkg install curl:x64-windows
-vcpkg install nlohmann-json:x64-windows
-```
-
-The current Windows CMake configuration expects vcpkg at:
-
-```text
-C:/vcpkg
-```
-
-If vcpkg is installed elsewhere, update the toolchain path in `CMakeLists.txt`.
-
-#### Linux / Kaggle
-
-Install the required packages:
+Cài GCC 15+ và các gói CMake, Ninja, libcurl, nlohmann/json, SQLite3 từ bản phân phối. Ví dụ với Debian/Ubuntu đã có `g++-15`:
 
 ```bash
-sudo apt-get update
-sudo apt-get install -y build-essential cmake libcurl4-openssl-dev nlohmann-json3-dev
+sudo apt install cmake ninja-build libcurl4-openssl-dev nlohmann-json3-dev libsqlite3-dev
+cmake -S . -B build -G Ninja -DCMAKE_CXX_COMPILER=g++-15 -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
 ```
 
-### Step 3: Install and configure Ollama
+## Chạy với Ollama
 
-Install Ollama from:
-
-https://ollama.com/
-
-The default model is selected in `OllamaClient` according to the operating system:
-
-- Windows: `qwen2.5:3b`
-- Linux: `qwen3.8:27b`
-
-Pull the model configured for your environment. For example:
+Khởi động `ollama serve` nếu dịch vụ Ollama chưa chạy, rồi tải mô hình:
 
 ```bash
 ollama pull qwen2.5:3b
-```
-
-Or, on Linux:
-
-```bash
-ollama pull qwen3.8:27b
-```
-
-Start the Ollama service if it is not already running:
-
-```bash
-ollama serve
-```
-
-The default API endpoint is:
-
-```text
-http://localhost:11434
-```
-
-Make sure the Ollama service is available before running the application.
-
-### Step 4: Configure and build
-
-#### Windows
-
-```powershell
-cmake -S . -B build-vcpkg -DVCPKG_TARGET_TRIPLET=x64-windows
-cmake --build build-vcpkg --config Debug
-```
-
-The executable is generated at:
-
-```text
-build-vcpkg/Debug/OllamaTest.exe
-```
-
-#### Linux / Kaggle
-
-```bash
-cmake -S . -B build
-cmake --build build --parallel 2
-```
-
-The executable is generated at:
-
-```text
-build/OllamaTest
-```
-
-### Step 5: Run the application
-
-Run the executable from the project root directory. This is important because the application loads `system_prompt.txt` and the `skills/` directory using relative paths.
-
-Windows:
-
-```powershell
-.\build-vcpkg\Debug\OllamaTest.exe
-```
-
-Linux:
-
-```bash
 ./build/OllamaTest
+./build/OllamaTest --prompt "Dùng calculator để tính (15 + 2) * 9."
+./build/run_eval
 ```
 
-## 7. Usage
+Trên Windows có thể dùng `.\build\OllamaTest.exe` và `.\build\run_eval.exe` trong PowerShell với `C:\msys64\ucrt64\bin` trong `PATH`. Chế độ hội thoại kết thúc với `/exit`. Chạy các lệnh từ gốc repo hoặc đặt `AGENT_ASSETS` tới gốc repo. CLI dùng `--image PATH` (tối đa 4 ảnh, 5 MiB/ảnh) cùng `--prompt`. Chọn mô hình vision có tool calling, ví dụ `gemma4:e2b` trên phiên bản Ollama hỗ trợ mô hình này.
 
-After launching the application, select an option from the terminal menu:
+| Biến môi trường | Mặc định | Tác dụng |
+| --- | --- | --- |
+| `OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | URL gốc của Ollama |
+| `OLLAMA_MODEL` | `qwen2.5:3b` | Tên model đã pull |
+| `OLLAMA_TEMPERATURE` | `0` | Temperature, từ 0 đến 2 |
+| `OLLAMA_MAX_TOKENS` | `512` | Giới hạn token sinh mỗi lượt |
+| `OLLAMA_TIMEOUT_SECONDS` | `120` | Timeout mỗi HTTP request |
+| `AGENT_MAX_STEPS` | `8` | Giới hạn lượt LLM mỗi lần chat |
+| `AGENT_LOOP_WARNING` / `AGENT_LOOP_CRITICAL` | `2` / `3` | Số lần lặp hoặc cặp lặp để cảnh báo và dừng |
+| `AGENT_TOOL_ALLOW` / `AGENT_TOOL_DENY` | Rỗng | Tên tool phân tách bằng dấu phẩy. Deny được ưu tiên |
+| `AGENT_WORKSPACE` | `.agent-workspace` | Workspace và SQLite của chat |
+| `AGENT_OUTPUT` | `.agent-runs` | Nơi xuất trajectory và benchmark |
+| `AGENT_ASSETS` | `.` | Thư mục chứa prompt, skills và tập benchmark |
+| `SEARXNG_BASE_URL` | Rỗng | Bật web search với SearXNG cấu hình `search.formats` có `json` |
 
-```text
-1. Trò chuyện với AI
-2. Thoát
+Ví dụ cấu hình PowerShell:
+
+```powershell
+$env:OLLAMA_MODEL = 'gemma4:e2b'
+.\build\OllamaTest.exe --prompt 'Mô tả ảnh này.' --image .\example.png
 ```
 
-Enter a message when prompted. The Agent sends the request to the LLM and executes registered tools when requested.
+### Công cụ
 
-### Example: Calculator
+| Tool | Chức năng |
+| --- | --- |
+| `calculator` | Số thập phân, ngoặc và bốn phép tính |
+| `read_file`, `write_file` | Đọc/ghi đường dẫn tương đối trong workspace, giới hạn 1 MiB |
+| `exec` | Chạy `platform`, `echo hello` hoặc `echo ready`. Trả output gộp stdout/stderr và mã thoát |
+| `memory_save`, `memory_search` | Lưu và truy vấn ghi chú key/value bằng SQLite |
+| `web_search` | Lấy tối đa 5 kết quả qua SearXNG đã cấu hình |
+| `current_time` | Trả thời gian UTC theo ISO 8601 |
+| `edit_file` | Thay đúng một chuỗi trong tệp workspace |
+| `image_info` | Đọc định dạng và kích thước từ header PNG/GIF |
 
-User input:
+Ba công cụ cuối vận dụng các nhóm công cụ trạng thái phiên, sửa tệp và xử lý ảnh. [Danh mục công cụ OpenClaw](https://docs.openclaw.ai/tools)
 
-```text
-Calculate 123 * 456
-```
+## Benchmark và tài liệu
 
-The LLM may request the Calculator tool with arguments similar to:
+`run_eval [TASKS_JSON] [OUTPUT_DIRECTORY]` chạy mặc định `benchmark/tasks.json`, gồm 4 bài dễ, 4 bài trung bình và 2 bài khó. Mỗi bài có lịch sử, workspace và CSDL riêng. Evaluator kiểm tra từ khóa hoặc điều kiện có cấu trúc như số lần gọi tool, nội dung tệp và regex của câu trả lời. Có thêm VLM evaluator cho tập bài tùy chỉnh.
 
-```json
-{
-    "expression": "123*456"
-}
-```
+Mỗi đợt tạo `batch-…/results.json` và các tệp `trajectory_<id>.json`. Mã thoát `0` nghĩa là tất cả bài đạt, `1` là có bài trượt và `2` là có lỗi khởi tạo. CTest dùng phản hồi lập sẵn để kiểm tra từng lớp và cách tính success rate. Nếu có Node.js 18+ trên `PATH`, CTest chạy thêm kiểm thử HTTP trên loopback.
 
-The Agent executes the tool and sends its result back to the LLM so it can generate a final response.
-
-### Example: Skill Selection
-
-The project stores Skills as Markdown files in the `skills/` directory.
-
-Each Skill contains metadata and instructions:
-
-```markdown
----
-name: Task Planner
-keywords: plan, planning, task, organize
----
-
-Instructions
-- Understand the user's goal.
-- Break complex tasks into manageable steps.
-- Use tools only when necessary.
-```
-
-The Skill Loader uses the metadata to select a relevant Skill. The selected instructions are added to the system prompt before the LLM request.
-
-Automatic activation of Error Recovery after a tool execution error is currently under development.
-
-## 8. Object-Oriented Programming Concepts
-
-### Encapsulation
-
-Each component manages its own data and operations. For example, `OllamaClient` handles API communication, while `Calculator` handles arithmetic evaluation.
-
-### Inheritance
-
-Concrete tools inherit from the abstract `Tool` interface.
-
-### Polymorphism
-
-The `ToolRegistry` stores tools through `unique_ptr<Tool>`. The Agent can execute different tools through the common interface without depending on their concrete implementations.
-
-### Abstraction
-
-The project separates responsibilities into independent components:
-
-- LLM communication.
-- Tool definitions and execution.
-- Tool registration.
-- Agent orchestration.
-- Skill loading and selection.
-- Evaluation infrastructure.
-
-## 9. Current Limitations and Future Improvements
-
-- Add more functional tools.
-- Implement automatic Error Recovery activation.
-- Improve Skill selection and matching.
-- Improve loop detection and Agent step management.
-- Strengthen HTTP and JSON error handling.
-- Complete Harness and Evaluation.
-- Add unit and integration tests.
-- Improve conversation history management.
-- Explore additional capabilities such as file operations and web search.
-
-## 10. License
-
-This project was developed for educational purposes as part of an Object-Oriented Programming course.
+- [Báo cáo đồ án](docs/report.md)
+- [Bốn sơ đồ Mermaid](docs/architecture.md)
+- [Benchmark đã chạy với qwen2.5:3b](benchmark/results/qwen2.5-3b/results.json)
+- [Ollama Chat API](https://docs.ollama.com/api/chat)
+- [SearXNG Search API](https://docs.searxng.org/dev/search_api.html)
