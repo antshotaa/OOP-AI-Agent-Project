@@ -81,6 +81,8 @@ $env:OLLAMA_MODEL = 'gemma4:e2b'
 
 Ba công cụ cuối vận dụng các nhóm công cụ trạng thái phiên, sửa tệp và xử lý ảnh. [Danh mục công cụ OpenClaw](https://docs.openclaw.ai/tools)
 
+Agent có thể xử lý nhiều tool chỉ đọc trong một lượt. `write_file`, `edit_file` và `memory_save` chạy ở lượt riêng để model nhận kết quả từ các bước trước khi ghi. Nếu model gửi lệnh ghi chung với tool khác, trajectory ghi `skipped: true` cho lệnh đó và tool message báo cách gửi lại.
+
 ## Benchmark và tài liệu
 
 `run_eval [TASKS_JSON] [OUTPUT_DIRECTORY]` chạy mặc định `benchmark/tasks.json`, gồm 4 bài dễ, 4 bài trung bình và 2 bài khó. Mỗi bài có lịch sử, workspace và CSDL riêng. Evaluator kiểm tra từ khóa hoặc điều kiện có cấu trúc như số lần gọi tool, nội dung tệp và regex của câu trả lời. Có thêm VLM evaluator cho tập bài tùy chỉnh.

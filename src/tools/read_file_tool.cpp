@@ -11,7 +11,7 @@ string ReadFileTool::name() const{
 }
 
 string ReadFileTool::description() const {
-    return "Read the content of a file from the given path.";
+    return "Read text from the exact relative workspace path. Returns path and content so you can identify the source.";
 }
 
 nlohmann::json ReadFileTool::parameters() const{
@@ -35,6 +35,7 @@ nlohmann::json ReadFileTool::exec(nlohmann::json &args){
     };
     string path = args.at("path");
     FileResult fileResult = _fileManager.readFile(path);
+    result["path"] = path;
     result["success"] = fileResult.success;
     result["content"] = fileResult.content;
     result["error"] = fileResult.error;

@@ -58,6 +58,7 @@ classDiagram
         +name() string
         +description() string
         +parameters() json
+        +mutatesState() bool
         +exec(args) json
     }
     class FileManager {
@@ -146,7 +147,9 @@ sequenceDiagram
                     A->>A: Ghi skipped cho các call còn lại
                 else Có thể tiếp tục
                     A->>R: getTool(name)
-                    opt Tool được phép
+                    alt Lệnh ghi trong lượt có nhiều tool
+                        A->>A: Hoãn lệnh ghi, ghi tool message yêu cầu gửi lại
+                    else Tool được phép
                         A->>T: exec(args)
                         T-->>A: Kết quả hoặc lỗi
                     end

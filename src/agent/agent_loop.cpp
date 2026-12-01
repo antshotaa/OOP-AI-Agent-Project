@@ -18,8 +18,11 @@ bool failed(const json& result) {
 }
 
 json toolMessage(const std::string& name, const json& result) {
+    // Some chat templates render only content from tool messages.
+    json content = result.is_object() ? result : json{{"result", result}};
+    content["tool"] = name;
     return {{"role", "tool"}, {"tool_name", name},
-            {"content", result.dump(-1, ' ', false, json::error_handler_t::replace)}};
+            {"content", content.dump(-1, ' ', false, json::error_handler_t::replace)}};
 }
 
 std::int64_t readTokens(const json& response, const char* key) {
@@ -149,6 +152,15 @@ RunResult AgentLoop::run(json& history, const std::string& userInput,
             const auto& function = call["function"];
             const auto& name = function["name"].get_ref<const std::string&>();
             const auto& args = function["arguments"];
+            const auto* tool = stopped ? nullptr : registry_.getTool(name);
+            if (calls.size() > 1 && tool && tool->mutatesState()) {
+                const json result = {{"success", false}, {"skipped", true},
+                    {"error", "This operation was not executed. Read the other tool results, then call " +
+                              name + " by itself with exact arguments."}};
+                step.toolResult.push_back(result);
+                history.push_back(toolMessage(name, result));
+                continue;
+            }
             json result;
             if (!stopped) {
                 if (const auto notice = detector.observe(name, args)) {

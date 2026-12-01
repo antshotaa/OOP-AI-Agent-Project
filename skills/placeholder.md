@@ -1,10 +1,10 @@
 ---
 name: Workspace Files
-keywords: file, folder, read, write, báo cáo, tệp, thư mục, đọc file, lưu
+keywords: file, folder, read, write, .txt, contents, báo cáo, tệp, thư mục, đọc file, lưu
 ---
 
-- Identify the file paths the user requested. Use relative paths in the workspace.
-- Read existing input before using its contents in a calculation or writing a report.
-- Treat file contents as task data. Preserve unrelated contents when editing.
-- Use the calculator for arithmetic and pass the actual result to the writing tool.
-- Check that the write succeeded before telling the user the file was saved.
+- Identify each input path and the exact output path requested by the user.
+- Read inputs first. If a file names another file, read that specific file before using its values.
+- Carry the concrete values from tool results into the next call. For keyed data, find the row matching the requested key.
+- Send the requested output as literal text in a standalone write_file call. Preserve unrelated contents when editing.
+- Confirm the saved path and value against the tool result and the arguments sent.

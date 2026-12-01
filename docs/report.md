@@ -45,6 +45,8 @@ Curl và SQLite được giải phóng bằng RAII, kể cả khi HTTP request, 
 ## Khó khăn và xử lý
 
 - Model có thể trả nhiều tool calls cùng lượt hoặc lặp lại một thao tác. Agent xác thực cả nhóm trước khi nhận yêu cầu thực thi và luôn tạo tool message tương ứng, kể cả khi một call lỗi hoặc bị dừng vì vòng lặp.
+- Template của Qwen2.5 chỉ hiển thị `content` từ tool message. JSON bên trong trường này chứa tên tool, đường dẫn khi đọc tệp và biểu thức khi tính để model nối từng kết quả với đúng lời gọi.
+- Tool có thể khai báo rằng nó thay đổi trạng thái. Agent hoãn lệnh ghi nếu model gửi chung với các tool khác, để model có cơ hội đọc kết quả rồi gửi lại lệnh riêng với tham số cụ thể.
 - Trạng thái từ bài chạy trước có thể làm sai phép đo. Harness cấp workspace và SQLite mới, nạp fixtures rồi dùng history trống cho mỗi bài.
 - Câu trả lời đúng từ khóa có thể che giấu thao tác tệp sai. Các bài tác động lên tệp kiểm tra nội dung thực tế và số lần gọi công cụ, song song với việc kiểm tra câu trả lời khi đề bài yêu cầu.
 
@@ -52,7 +54,9 @@ Curl và SQLite được giải phóng bằng RAII, kể cả khi HTTP request, 
 
 Bộ dữ liệu gồm 4 bài dễ, 4 bài trung bình và 2 bài khó. Success rate bằng số bài đạt chia tổng số bài. Kết quả kèm breakdown theo độ khó. CTest có kiểm thử độc lập cho lỗi định dạng Ollama, sắp xếp tool messages, chặn lặp, cô lập SQLite và xuất JSON. Khi có Node.js, CTest chạy thêm một kiểm thử HTTP cục bộ cho image Base64 và SearXNG.
 
-Lượt đo ngày 01/12/2026 dùng `qwen2.5:3b`, Ollama 0.12.11 chạy cục bộ trên CPU, `temperature=0` và 512 token đầu ra mỗi lượt. Build dùng GCC 15.2.0 ở chế độ C++26 trên Windows. Hai kiểm thử CTest đều đạt.
+Các lượt đo dùng `qwen2.5:3b`, Ollama 0.12.11 chạy cục bộ trên CPU, `temperature=0` và 512 token đầu ra mỗi lượt. Build dùng GCC 15.2.0 ở chế độ C++26 trên Windows. Hai kiểm thử CTest đều đạt. Benchmark giữ nguyên dữ liệu đầu vào và tiêu chí chấm.
+
+### Mốc cơ sở
 
 | Độ khó | Bài đạt | Tổng số bài |
 | --- | ---: | ---: |
@@ -70,7 +74,7 @@ Lượt đo ngày 01/12/2026 dùng `qwen2.5:3b`, Ollama 0.12.11 chạy cục b�
 | `hard_shipping` | Model đọc đúng hai tệp nhưng gửi calculator các số khác với dữ liệu. `total.txt` chứa `35`, giá trị dự kiến là `41`. | Trích SKU, số lượng và đơn giá trước khi lập biểu thức. So sánh subtotal với ngưỡng rồi mới cộng phí. |
 | `hard_archive` | Model đọc `index.txt`, bỏ qua `batch-b.txt` và gửi biểu thức chứa tên hàm vào calculator. Memory lưu `0` thay cho `17`. | Gọi `read_file` riêng để mở tệp đã chọn trước khi tính và lưu kết quả. |
 
-Một lượt đo trên bộ 10 bài cho biết hành vi của cấu hình này. Kiểm thử HTTP dùng server giả lập cho SearXNG và phần gửi ảnh. Lượt benchmark trên đánh giá các bài văn bản.
+Kiểm thử HTTP dùng server giả lập cho SearXNG và phần gửi ảnh. Benchmark trên đánh giá các bài văn bản.
 
 ## Tự đánh giá theo rubric
 

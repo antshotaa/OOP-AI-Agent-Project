@@ -3,6 +3,7 @@
 #include <charconv>
 #include <cctype>
 #include <cmath>
+#include <cstdint>
 #include <stdexcept>
 #include <string_view>
 
@@ -85,7 +86,8 @@ private:
 std::string Calculator::name() const { return "calculator"; }
 
 std::string Calculator::description() const {
-    return "Evaluate arithmetic with +, -, *, /, decimal numbers, and parentheses.";
+    return "Evaluate arithmetic with numeric literals, +, -, *, /, and parentheses. "
+           "First obtain any missing values from their source and substitute the exact numbers.";
 }
 
 nlohmann::json Calculator::exec(nlohmann::json& args) {
@@ -94,7 +96,13 @@ nlohmann::json Calculator::exec(nlohmann::json& args) {
         if (expression.empty() || expression.size() > 4096) {
             throw std::invalid_argument("Expression must be 1 to 4096 bytes");
         }
-        return {{"success", true}, {"result", Expression(expression).evaluate()}};
+        const auto result = Expression(expression).evaluate();
+        constexpr double maxExactInteger = 9007199254740991.0;
+        if (std::trunc(result) == result && std::abs(result) <= maxExactInteger) {
+            return {{"success", true}, {"expression", expression},
+                    {"result", static_cast<std::int64_t>(result)}};
+        }
+        return {{"success", true}, {"expression", expression}, {"result", result}};
     } catch (const std::exception& error) {
         return {{"success", false}, {"error", error.what()}};
     }

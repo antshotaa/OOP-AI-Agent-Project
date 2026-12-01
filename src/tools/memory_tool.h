@@ -28,6 +28,7 @@ public:
     std::string description() const override;
     nlohmann::json parameters() const override;
     nlohmann::json exec(nlohmann::json& args) override;
+    bool mutatesState() const override { return mode_ == Mode::Save; }
 
 private:
     MemoryStore& store_;

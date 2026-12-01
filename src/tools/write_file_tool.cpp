@@ -11,7 +11,7 @@ string WriteFileTool::name() const{
 }
 
 string WriteFileTool::description() const {
-    return "Write contents to a file with a given path.";
+    return "Write exact text to a workspace file in a standalone call. Returns the destination and the number of bytes written.";
 }
 
 nlohmann::json WriteFileTool::parameters() const{
@@ -20,11 +20,11 @@ nlohmann::json WriteFileTool::parameters() const{
         {"properties", {
             {"path", {
                 {"type", "string"},
-                {"description", "Path of the file to write"}
+                {"description", "Exact relative destination path requested by the user"}
             }},
             {"contents", {
                 {"type", "string"},
-                {"description", "Contents to write in the file"}
+                {"description", "Literal text to write, using actual values from any prior tool results"}
             }}
         }},
         {"required", {"path", "contents"}}
@@ -43,5 +43,9 @@ nlohmann::json WriteFileTool::exec(nlohmann::json &args){
     result["success"] = fileResult.success;
     result["content"] = fileResult.content;
     result["error"] = fileResult.error;
+    if (fileResult.success) {
+        result["path"] = path;
+        result["bytes_written"] = contents.size();
+    }
     return result;
 }

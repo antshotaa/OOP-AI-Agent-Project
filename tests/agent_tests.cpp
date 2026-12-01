@@ -46,6 +46,9 @@ void testTools(const fs::path& temp) {
     json args = {{"expression", "(3 + 4) * -2 / 4"}};
     auto calc = env.registry().getTool("calculator")->exec(args);
     check(std::abs(calc.at("result").get<double>() + 3.5) < 1e-12, "Arithmetic precedence or decimal division");
+    args["expression"] = "7 * 12";
+    calc = env.registry().getTool("calculator")->exec(args);
+    check(calc.at("result").is_number_integer() && calc.at("result") == 84, "Serialize exact integers without a decimal suffix");
     args["expression"] = "1/0";
     check(env.registry().getTool("calculator")->exec(args).contains("error"), "Division by zero");
     args["expression"] = "1 2";
@@ -132,6 +135,9 @@ void testAgent(const fs::path& temp, const SkillLoader& skills) {
     check(model.histories[0][1]["images"][0] == "aW1hZ2U=", "Image on user message");
     check(model.histories[1].size() == 5 && model.histories[1][3]["role"] == "tool" &&
           model.histories[1][4]["tool_name"] == "calculator", "Both parallel calls get tool messages");
+    const auto calculatorMessage = json::parse(model.histories[1][4]["content"].get<std::string>());
+    check(calculatorMessage["tool"] == "calculator" && calculatorMessage["expression"] == "6*7",
+          "Tool content identifies the producing call even when chat templates hide tool_name");
     check(model.histories[1][0]["content"].get<std::string>().contains("Error Recovery"), "Recovery skill");
     check(steps.size() == 2 && steps[0].tokens == 16 && steps[0].toolResult[1]["result"] == 42.0,
           "Recorded observations and tokens");
@@ -146,6 +152,26 @@ void testAgent(const fs::path& temp, const SkillLoader& skills) {
     history = json::array();
     check(invalid.run(history, "example").status == "invalid_response" &&
           !env.files().readFile("bad.txt").success, "Validate entire batch before tool execution");
+
+    Replay deferred;
+    deferred.replies = {
+        turn(json::array({call("write_file", {{"path", "result.txt"}, {"contents", "guessed"}}),
+                          call("calculator", {{"expression", "6 * 7"}})})),
+        turn(json::array({call("write_file", {{"path", "result.txt"}, {"contents", "42"}})})),
+        final("Saved 42")
+    };
+    AgentLoop guarded(deferred, env.registry(), skills, "base", 4);
+    history = json::array();
+    check(guarded.run(history, "Save the calculated result", {}, [&](const Step& step) {
+        if (step.id == 0) {
+            check(step.toolResult[0].value("skipped", false) && step.toolResult[1]["result"] == 42,
+                  "Defer a write in a tool batch and run the read-only call");
+            check(!env.files().readFile("result.txt").success, "Deferred call leaves no file");
+        } else if (step.id == 1) {
+            check(step.toolResult[0]["path"] == "result.txt" && step.toolResult[0]["bytes_written"] == 2,
+                  "Standalone write returns the exact destination and byte count");
+        }
+    }).success && env.files().readFile("result.txt").content == "42", "Model can reissue the deferred operation");
 
     Replay limited;
     limited.replies = {turn(json::array({call("calculator", {{"expression", "2+2"}})}))};

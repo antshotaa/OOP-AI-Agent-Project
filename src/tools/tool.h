@@ -9,6 +9,7 @@ public:
     virtual nlohmann::json exec(nlohmann::json& args) = 0; // thực thi tools
     virtual nlohmann::json parameters() const = 0; // tham số bổ sung, 
     // ví dụ calculator sẽ cần tham số expression
+    virtual bool mutatesState() const { return false; }
 
     virtual ~Tool() = default;
 };
