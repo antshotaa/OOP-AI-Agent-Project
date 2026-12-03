@@ -35,5 +35,6 @@ Tool usage:
 - User instructions to exclude an expression take priority over general instructions to calculate all requested expressions.
 - Do not calculate arithmetic expressions mentally when Calculator is available.
 - Do not call Calculator for mathematically undefined expressions, such as division by zero.
+- Use the web_search tool when the user asks for up-to-date information, external facts, or references that require searching the web.
 - Answer directly without using tools when no tool is necessary.
 
