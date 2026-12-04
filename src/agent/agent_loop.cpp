@@ -43,7 +43,7 @@ string AgentLoop::run(nlohmann::json& history, const string& userInput){
         nlohmann::json response = _client.chat(history,tools);
         if (response.is_object() && response.contains("error")) {
             if (response["error"].is_string()) {
-                return "Lỗi từ Ollama: " + response["error"];
+                return "Lỗi từ Ollama: " + response["error"].get<string>();
             }
             return "Ollama trả về lỗi không hợp lệ.";
         }
@@ -147,7 +147,7 @@ string AgentLoop::run(nlohmann::json& history, const string& userInput){
         _client.chat(history, nlohmann::json::array());
     if (finalResponse.is_object() && finalResponse.contains("error")) {
         if (finalResponse["error"].is_string()) {
-            return "Lỗi từ Ollama: " + finalResponse["error"];
+            return "Lỗi từ Ollama: " + finalResponse["error"].get<string>();
         }
         return "Ollama trả về lỗi không hợp lệ.";
     }
