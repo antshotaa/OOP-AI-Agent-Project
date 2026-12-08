@@ -20,6 +20,7 @@
 #include "tools/read_file_tool.h"
 #include "tools/write_file_tool.h"
 #include "tools/exec_tool.h"
+#include "tools/memory_tool.h"
 #include "tools/web_search_tool.h"
 #include "agent/agent_loop.h"
 
@@ -55,6 +56,8 @@ int main() {
     registry.registerTool(make_unique<ReadFileTool>(fileManager)); // đăng ký tool đọc file
     registry.registerTool(make_unique<WriteFileTool>(fileManager)); // đăng ký tool sửa file
     registry.registerTool(make_unique<ExecTool>()); // đăng ký tool chạy lệnh terminal
+    registry.registerTool(make_unique<MemorySaveTool>()); // đăng ký tool lưu ký ức dài hạn
+     registry.registerTool(make_unique<MemorySearchTool>()); // đăng ký tool tìm kiếm ký ức
     registry.registerTool(make_unique<WebSearchTool>()); // đăng ký tool tìm kiếm web
 
     // khởi tạo skill loader
