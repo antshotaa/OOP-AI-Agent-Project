@@ -20,12 +20,18 @@ endif()
 find_package(CURL REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 
-file(GLOB_RECURSE SRC CONFIGURE_DEPENDS src/*.cpp)
-add_executable(OllamaTest ${SRC})
+file(GLOB_RECURSE CORE_SRC CONFIGURE_DEPENDS src/*.cpp)
+list(REMOVE_ITEM CORE_SRC "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp")
 
-target_include_directories(OllamaTest PRIVATE src)
-
-target_link_libraries(OllamaTest PRIVATE
+add_library(agent_core STATIC ${CORE_SRC})
+target_include_directories(agent_core PUBLIC src)
+target_link_libraries(agent_core PUBLIC
     CURL::libcurl
     nlohmann_json::nlohmann_json
 )
+
+add_executable(OllamaTest src/main.cpp)
+target_link_libraries(OllamaTest PRIVATE agent_core)
+
+add_executable(run_eval benchmark/run_eval.cpp)
+target_link_libraries(run_eval PRIVATE agent_core)
