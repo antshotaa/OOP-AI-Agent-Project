@@ -33,7 +33,7 @@ string AgentLoop::run(nlohmann::json& history, const string& userInput){
 
     if (skill != nullptr) {
         // sau đó là nhập skill cần thiết vào
-        history[0]["content"] += skill->content;
+        history[0]["content"] = _systemPrompt + "\n\n" + skill->content;
     }
     cout << "DEBUG active skill: " << (skill ? skill->name : "None") << endl;
     LoopDetector loopDetector;
