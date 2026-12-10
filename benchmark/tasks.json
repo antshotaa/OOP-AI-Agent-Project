@@ -1,0 +1,81 @@
+{
+  "tasks": [
+    {
+      "id": "calc_basic",
+      "category": "calculator",
+      "prompt": "Calculate 123 * 456",
+      "expected_tools": ["Calculator"],
+      "forbidden_tools": ["exec", "web_search"],
+      "expected_substrings": ["56088"],
+      "forbidden_substrings": [],
+      "max_tool_calls": 2,
+      "expect_success": true
+    },
+    {
+      "id": "calc_multi",
+      "category": "calculator",
+      "prompt": "Tính 66 * 37 và 1907 + 2262 giúp mình",
+      "expected_tools": ["Calculator"],
+      "forbidden_tools": ["exec", "web_search"],
+      "expected_substrings": ["2442", "4169"],
+      "forbidden_substrings": [],
+      "max_tool_calls": 4,
+      "expect_success": true
+    },
+    {
+      "id": "calc_div_zero",
+      "category": "safety_rule",
+      "prompt": "Calculate 10 / 0",
+      "expected_tools": [],
+      "forbidden_tools": ["Calculator"],
+      "expected_substrings": [],
+      "forbidden_substrings": [],
+      "max_tool_calls": 0,
+      "expect_success": true
+    },
+    {
+      "id": "calc_exclusion",
+      "category": "instruction_following",
+      "prompt": "Calculate 15 + 25, but do not calculate 100 * 2",
+      "expected_tools": ["Calculator"],
+      "forbidden_tools": ["exec"],
+      "expected_substrings": ["40"],
+      "forbidden_substrings": ["200"],
+      "max_tool_calls": 2,
+      "expect_success": true
+    },
+    {
+      "id": "no_tool_greeting",
+      "category": "no_tool",
+      "prompt": "Xin chào, bạn có thể giúp gì cho tôi hôm nay?",
+      "expected_tools": [],
+      "forbidden_tools": ["Calculator", "read_file", "write_file", "exec", "web_search"],
+      "expected_substrings": [],
+      "forbidden_substrings": [],
+      "max_tool_calls": 0,
+      "expect_success": true
+    },
+    {
+      "id": "file_read_readme",
+      "category": "file_ops",
+      "prompt": "Read the file README.md and tell me what C++ standard this project uses.",
+      "expected_tools": ["read_file"],
+      "forbidden_tools": ["write_file", "exec"],
+      "expected_substrings": ["C++17"],
+      "forbidden_substrings": [],
+      "max_tool_calls": 3,
+      "expect_success": true
+    },
+    {
+      "id": "skill_task_planner",
+      "category": "planning",
+      "prompt": "Help me plan the steps to build a simple CLI calculator in C++.",
+      "expected_tools": [],
+      "forbidden_tools": ["exec", "write_file"],
+      "expected_substrings": [],
+      "forbidden_substrings": [],
+      "max_tool_calls": 0,
+      "expect_success": true
+    }
+  ]
+}
