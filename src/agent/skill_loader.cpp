@@ -1,12 +1,38 @@
 #include "skill_loader.h"
+#include <algorithm>
+#include <cctype>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
-#include <filesystem>
-#include <string>
 #include <sstream>
+#include <string>
 
 using namespace std;
 namespace fs = std::filesystem;
+
+namespace {
+
+string trimCopy(const string& s) {
+    size_t start = 0;
+    while (start < s.size() && isspace(static_cast<unsigned char>(s[start]))) {
+        ++start;
+    }
+    size_t end = s.size();
+    while (end > start && isspace(static_cast<unsigned char>(s[end - 1]))) {
+        --end;
+    }
+    return s.substr(start, end - start);
+}
+
+string toLowerCopy(const string& s) {
+    string out = s;
+    transform(out.begin(), out.end(), out.begin(), [](unsigned char ch) {
+        return static_cast<char>(tolower(ch));
+    });
+    return out;
+}
+
+} // namespace
 
 void SkillLoader::loadSkills(const string& directory) { // đọc và nạp skill vào bộ nhớ (cụ thể là vào vector skills)
     _skills.clear();
@@ -31,6 +57,9 @@ void SkillLoader::loadSkills(const string& directory) { // đọc và nạp skil
         bool readingContent = true;
 
         while (getline(file, line)) {
+            if (!line.empty() && line.back() == '\r') {
+                line.pop_back();
+            }
             if (line == "---") {
                 readingContent = !readingContent; 
                 // mỗi dòng --- phân biệt một loại content khác nhau
@@ -42,14 +71,17 @@ void SkillLoader::loadSkills(const string& directory) { // đọc và nạp skil
 
             if (!readingContent) { // đọc metadata trước
                 if (line.find("name: ") == 0) {
-                    skill.name = line.substr(6);
+                    skill.name = trimCopy(line.substr(6));
                 }
                 else if (line.find("keywords: ") == 0) {
                     stringstream ss(line.substr(10));
                     string keyword;
 
                     while (getline(ss, keyword, ',')) {
-                        skill.keywords.push_back(keyword);
+                        string cleaned = toLowerCopy(trimCopy(keyword));
+                        if (!cleaned.empty()) {
+                            skill.keywords.push_back(cleaned);
+                        }
                     }
                 }
             }
@@ -65,11 +97,12 @@ void SkillLoader::loadSkills(const string& directory) { // đọc và nạp skil
 const Skill* SkillLoader::selectSkill(const string& userInput) const {
     const Skill* bestSkill = nullptr;
     int maxKeywordCount = 0;
+    const string loweredInput = toLowerCopy(userInput);
 
     for (const auto& skill : _skills) {
         int keywordCount = 0;
         for (const string& keyword : skill.keywords) {
-            if (userInput.find(keyword) != string::npos) {
+            if (!keyword.empty() && loweredInput.find(keyword) != string::npos) {
                 keywordCount++;
             }
         }
