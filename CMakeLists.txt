@@ -35,3 +35,12 @@ target_link_libraries(OllamaTest PRIVATE agent_core)
 
 add_executable(run_eval benchmark/run_eval.cpp)
 target_link_libraries(run_eval PRIVATE agent_core)
+
+enable_testing()
+add_executable(run_tests tests/test_main.cpp)
+target_link_libraries(run_tests PRIVATE agent_core)
+add_test(
+    NAME agent_tests
+    COMMAND run_tests
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+)
