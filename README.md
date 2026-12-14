@@ -20,37 +20,24 @@ The main objective is to understand the architecture and implementation of an AI
 - **Tool Interface:** Defines a common interface for tools.
 - **Tool Registry:** Registers tools and retrieves them by name.
 - **Calculator Tool:** Evaluates arithmetic expressions.
+- **File & Shell & Web Tools:** `read_file`, `write_file`, `exec`, and `web_search` tools with workspace path safety via `FileManager`.
 - **Agent Loop:** Coordinates communication between the LLM and registered tools.
 - **Multiple Tool Calls:** Processes multiple tool calls returned in one LLM response.
-- **Loop Detection:** Detects repeated calls with the same tool name and arguments.
+- **Loop Detection:** Detects repeated or alternating tool calls with the same tool name and arguments.
 - **System Prompt:** Loads the assistant's base instructions from an external text file.
-- **Skill Loader:** Loads Markdown-based Skill files and provides keyword-based Skill selection.
+- **Skill Loader:** Loads Markdown-based Skill files and provides trimmed, case-insensitive keyword-based Skill selection.
 - **Skill Injection:** Adds the selected Skill's instructions to the system prompt before sending a request to the LLM.
+- **Automatic Error Recovery:** Detects tool execution failures and injects the Error Recovery Skill automatically.
+- **Harness and Evaluation:** `HarnessRunner`, `Trajectory` recording, `Evaluator` hierarchy (`PlaceholderEvaluator`, `RuleBasedEvaluator`, `CompositeEvaluator`), and `benchmark/run_eval.cpp`.
+- **Unit & Integration Tests:** CTest-compatible test suite in `tests/test_main.cpp`.
 
 ### In Progress
 
-- **Automatic Error Recovery**
-  - Detect tool execution errors.
-  - Activate the Error Recovery Skill automatically.
-  - Allow the Agent to analyze errors and decide whether recovery is possible.
-
 - **Tool System**
-  - Implement additional tools.
-  - Improve argument validation and tool error reporting.
+  - Improve argument validation and edge-case handling across tools.
 
 - **Agent Reliability**
-  - Improve loop detection.
-  - Improve JSON response validation.
-  - Handle failures and edge cases in the Agent Loop.
-
-- **Harness and Evaluation**
-  - Complete `HarnessRunner`.
-  - Implement trajectory recording and evaluators.
-  - Run benchmark tasks and produce evaluation results.
-
-- **Testing**
-  - Add unit and integration tests.
-  - Test normal execution, tool failures, invalid responses, and recovery behavior.
+  - Strengthen HTTP, JSON, and context-window management for long conversations.
 
 ## 3. Technologies
 
@@ -96,6 +83,7 @@ Agent_25120015/
 │   │   ├── harness_runner.cpp
 │   │   ├── evaluator.h
 │   │   ├── placeholder_evaluator.cpp
+│   │   ├── rule_based_evaluator.cpp
 │   │   ├── trajectory.h
 │   │   └── trajectory.cpp
 │   │
@@ -109,6 +97,9 @@ Agent_25120015/
 ├── benchmark/
 │   ├── run_eval.cpp
 │   └── tasks.json
+│
+├── tests/
+│   └── test_main.cpp
 │
 ├── system_prompt.txt
 ├── skill_format_instructions.txt
@@ -256,6 +247,22 @@ Linux:
 
 ```bash
 ./build/OllamaTest
+```
+
+### Step 6: Run Benchmark Evaluation & Tests
+
+Run the benchmark harness (add `--mock` to test offline without Ollama):
+
+```powershell
+.\build-vcpkg\Debug\run_eval.exe --mock
+.\build-vcpkg\Debug\run_eval.exe
+```
+
+Run the unit and integration test suite:
+
+```powershell
+.\build-vcpkg\Debug\run_tests.exe
+ctest --test-dir build-vcpkg -C Debug --output-on-failure
 ```
 
 ## 7. Usage
