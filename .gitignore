@@ -10,7 +10,7 @@ cmake-build-*/
 *.o
 *.lib
 *.pdb
-*.ilkS
+*.ilk
 
 # CMake generated files
 CMakeFiles/
@@ -28,6 +28,10 @@ compile_commands.json
 
 # Logs
 *.log
+
+# Benchmark outputs
+benchmark/eval_report.json
+benchmark/trajectories/
 
 # OS files
 .DS_Store
