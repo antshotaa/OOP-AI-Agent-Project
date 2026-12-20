@@ -119,7 +119,10 @@ string AgentLoop::run(nlohmann::json& history, const string& userInput){
                     {"tool_name", toolName},
                     {"content", result.dump()}
                 });
-                if (result.is_object() && result.contains("success") && !result["success"].get<bool>()){
+                const bool toolFailed =
+                    (result.is_object() && result.contains("success") && result["success"].is_boolean() && !result["success"].get<bool>()) ||
+                    (result.is_object() && result.contains("error") && result["error"].is_string() && !result["error"].get<string>().empty());
+                if (toolFailed){
                     const Skill* recovery = _skillLoader.findSkill("Error Recovery");
                     if (recovery != nullptr){
                         history[0]["content"] = history[0]["content"].get<string>() + "\n\nActive Skill: Error Recovery\n" + recovery->content;
