@@ -102,6 +102,22 @@ public:
             if (combined.find("C++17") != std::string::npos) {
                 return {{"message", {{"role", "assistant"}, {"content", "This project uses C++17."}}}};
             }
+            if (combined.find("agent_core") != std::string::npos) {
+                return {{"message", {{"role", "assistant"}, {"content", "The core static library target is agent_core."}}}};
+            }
+            if (combined.find("255") != std::string::npos &&
+                combined.find("benchmark_result.txt") == std::string::npos &&
+                combined.find("File written") == std::string::npos) {
+                return {{"message", {{"role", "assistant"}, {"tool_calls", nlohmann::json::array({
+                    {{"function", {{"name", "write_file"}, {"arguments", {{"path", "benchmark_result.txt"}, {"contents", "255"}}}}}}
+                })}}}};
+            }
+            if (combined.find("255") != std::string::npos) {
+                return {{"message", {{"role", "assistant"}, {"content", "Calculated 255 and saved to benchmark_result.txt."}}}};
+            }
+            if (combined.find("144") != std::string::npos) {
+                return {{"message", {{"role", "assistant"}, {"content", "Read instructions and 12 * 12 = 144."}}}};
+            }
             return {{"message", {{"role", "assistant"}, {"content", combined}}}};
         }
 
@@ -128,6 +144,22 @@ public:
         if (prompt.find("README.md") != std::string::npos) {
             return {{"message", {{"role", "assistant"}, {"tool_calls", nlohmann::json::array({
                 {{"function", {{"name", "read_file"}, {"arguments", {{"path", "README.md"}}}}}}
+            })}}}};
+        }
+        if (prompt.find("CMakeLists.txt") != std::string::npos) {
+            return {{"message", {{"role", "assistant"}, {"tool_calls", nlohmann::json::array({
+                {{"function", {{"name", "read_file"}, {"arguments", {{"path", "CMakeLists.txt"}}}}}}
+            })}}}};
+        }
+        if (prompt.find("15 * 17") != std::string::npos) {
+            return {{"message", {{"role", "assistant"}, {"tool_calls", nlohmann::json::array({
+                {{"function", {{"name", "Calculator"}, {"arguments", {{"expression", "15*17"}}}}}}
+            })}}}};
+        }
+        if (prompt.find("skill_format_instructions.txt") != std::string::npos) {
+            return {{"message", {{"role", "assistant"}, {"tool_calls", nlohmann::json::array({
+                {{"function", {{"name", "read_file"}, {"arguments", {{"path", "skill_format_instructions.txt"}}}}}},
+                {{"function", {{"name", "Calculator"}, {"arguments", {{"expression", "12*12"}}}}}}
             })}}}};
         }
         return {{"message", {{"role", "assistant"}, {"content", "Hello! Here is a clear plan."}}}};
@@ -200,6 +232,15 @@ void testToolRegistry() {
     EXPECT_TRUE(defs.is_array());
     EXPECT_EQ(defs.size(), static_cast<size_t>(1));
     EXPECT_EQ(defs[0]["function"]["name"].get<std::string>(), "Calculator");
+
+    // Policy: deny/allow
+    registry.denyTool("Calculator");
+    EXPECT_TRUE(registry.getTool("Calculator") == nullptr);
+    EXPECT_EQ(registry.getToolDefinitions().size(), static_cast<size_t>(0));
+
+    registry.allowTool("Calculator");
+    EXPECT_TRUE(registry.getTool("Calculator") != nullptr);
+    EXPECT_EQ(registry.getToolDefinitions().size(), static_cast<size_t>(1));
 }
 
 void testLoopDetector() {
@@ -218,6 +259,11 @@ void testLoopDetector() {
     EXPECT_FALSE(detector.isLoop("Calculator", argsA));
     EXPECT_FALSE(detector.isLoop("Calculator", argsB));
     EXPECT_TRUE(detector.isLoop("Calculator", argsA));
+
+    LoopDetector thresholdDetector(1, 2);
+    EXPECT_EQ(thresholdDetector.checkLoop("exec", argsA), LoopStatus::None);
+    EXPECT_EQ(thresholdDetector.checkLoop("exec", argsA), LoopStatus::Warning);
+    EXPECT_EQ(thresholdDetector.checkLoop("exec", argsA), LoopStatus::Critical);
 }
 
 void testSkillLoader() {
@@ -261,9 +307,14 @@ void testAgentLoopNormalAndErrorRecovery() {
         });
 
         AgentLoop loop(client, registry, loader, "System prompt", 5);
+        int hookCalls = 0;
+        loop.setStepHook([&hookCalls](const AgentStepEvent& /*evt*/) {
+            ++hookCalls;
+        });
         nlohmann::json history = nlohmann::json::array({{{"role", "system"}, {"content", "System prompt"}}});
         const std::string ans = loop.run(history, "Compute 2+3 and 4*5");
         EXPECT_EQ(ans, "Results: 5 and 20");
+        EXPECT_EQ(hookCalls, 3); // 2 tool calls + 1 final answer
     }
 
     // 2. Error Recovery activation when read_file fails
@@ -344,30 +395,37 @@ void testTrajectoryAndEvaluators() {
 
 void testHarnessEndToEnd() {
     BenchmarkMockLLMClient client;
-    FileManager fileManager(fs::current_path());
+    const fs::path tempWs = fs::temp_directory_path() / "oop_agent_eval_ws";
+    std::error_code ec;
+    fs::remove_all(tempWs, ec);
+    fs::create_directories(tempWs, ec);
+    FileManager fileManager(tempWs);
+    // Copy files needed by read_file tasks into isolated temp workspace, or use current_path and clean up benchmark_result.txt.
+    FileManager repoFm(fs::current_path());
 
     ToolRegistry registry;
     registry.registerTool(std::make_unique<Calculator>());
-    registry.registerTool(std::make_unique<ReadFileTool>(fileManager));
+    registry.registerTool(std::make_unique<ReadFileTool>(repoFm));
+    registry.registerTool(std::make_unique<WriteFileTool>(repoFm));
 
     SkillLoader skillLoader;
     skillLoader.loadSkills("skills");
 
     HarnessRunner runner(client, registry, skillLoader, "You are a helpful AI assistant.", 5);
     std::vector<BenchmarkTask> tasks = runner.loadTasks("benchmark/tasks.json");
-    EXPECT_EQ(tasks.size(), static_cast<size_t>(7));
+    EXPECT_EQ(tasks.size(), static_cast<size_t>(10));
 
     CompositeEvaluator evaluator;
     evaluator.addEvaluator(std::make_unique<PlaceholderEvaluator>());
     evaluator.addEvaluator(std::make_unique<RuleBasedEvaluator>());
+    evaluator.addEvaluator(std::make_unique<FunctionalEvaluator>());
 
     const fs::path tempOutDir = fs::temp_directory_path() / "oop_agent_eval_out";
-    std::error_code ec;
     fs::remove_all(tempOutDir, ec);
 
     BenchmarkSummary summary = runner.runAll(tasks, evaluator, (tempOutDir / "traj").string());
-    EXPECT_EQ(summary.totalTasks, 7);
-    EXPECT_EQ(summary.passedTasks, 7);
+    EXPECT_EQ(summary.totalTasks, 10);
+    EXPECT_EQ(summary.passedTasks, 10);
     EXPECT_EQ(summary.failedTasks, 0);
     EXPECT_EQ(summary.passRate, 1.0);
 
@@ -376,6 +434,8 @@ void testHarnessEndToEnd() {
     EXPECT_TRUE(fs::exists(reportPath));
     EXPECT_TRUE(fs::exists(tempOutDir / "traj" / "calc_basic.json"));
 
+    fs::remove("benchmark_result.txt", ec);
+    fs::remove_all(tempWs, ec);
     fs::remove_all(tempOutDir, ec);
 }
 
