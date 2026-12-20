@@ -19,6 +19,7 @@
 #include "agent/skill_loader.h"
 #include "client/llm_client.h"
 #include "client/ollama_client.h"
+#include "client/openai_client.h"
 #include "harness/evaluator.h"
 #include "harness/harness_runner.h"
 #include "tools/calc_tool.h"
@@ -77,6 +78,22 @@ public:
             if (combined.find("C++17") != std::string::npos) {
                 return {{"message", {{"role", "assistant"}, {"content", "This project uses C++17."}}}};
             }
+            if (combined.find("agent_core") != std::string::npos) {
+                return {{"message", {{"role", "assistant"}, {"content", "The core static library target is agent_core."}}}};
+            }
+            if (combined.find("255") != std::string::npos &&
+                combined.find("benchmark_result.txt") == std::string::npos &&
+                combined.find("File written") == std::string::npos) {
+                return {{"message", {{"role", "assistant"}, {"tool_calls", nlohmann::json::array({
+                    {{"function", {{"name", "write_file"}, {"arguments", {{"path", "benchmark_result.txt"}, {"contents", "255"}}}}}}
+                })}}}};
+            }
+            if (combined.find("255") != std::string::npos) {
+                return {{"message", {{"role", "assistant"}, {"content", "Calculated 255 and saved to benchmark_result.txt."}}}};
+            }
+            if (combined.find("144") != std::string::npos) {
+                return {{"message", {{"role", "assistant"}, {"content", "Read instructions and 12 * 12 = 144."}}}};
+            }
             return {{"message", {{"role", "assistant"}, {"content", "Tool result: " + combined}}}};
         }
 
@@ -105,6 +122,22 @@ public:
                 {{"function", {{"name", "read_file"}, {"arguments", {{"path", "README.md"}}}}}}
             })}}}};
         }
+        if (prompt.find("CMakeLists.txt") != std::string::npos) {
+            return {{"message", {{"role", "assistant"}, {"tool_calls", nlohmann::json::array({
+                {{"function", {{"name", "read_file"}, {"arguments", {{"path", "CMakeLists.txt"}}}}}}
+            })}}}};
+        }
+        if (prompt.find("15 * 17") != std::string::npos) {
+            return {{"message", {{"role", "assistant"}, {"tool_calls", nlohmann::json::array({
+                {{"function", {{"name", "Calculator"}, {"arguments", {{"expression", "15*17"}}}}}}
+            })}}}};
+        }
+        if (prompt.find("skill_format_instructions.txt") != std::string::npos) {
+            return {{"message", {{"role", "assistant"}, {"tool_calls", nlohmann::json::array({
+                {{"function", {{"name", "read_file"}, {"arguments", {{"path", "skill_format_instructions.txt"}}}}}},
+                {{"function", {{"name", "Calculator"}, {"arguments", {{"expression", "12*12"}}}}}}
+            })}}}};
+        }
 
         return {{"message", {{"role", "assistant"}, {"content", "Xin chào! Tôi có thể giúp bạn giải đáp và lập kế hoạch công việc."}}}};
     }
@@ -114,10 +147,14 @@ std::unique_ptr<Evaluator> makeEvaluator(const std::string& kind) {
     if (kind == "placeholder") {
         return std::make_unique<PlaceholderEvaluator>();
     }
+    if (kind == "functional") {
+        return std::make_unique<FunctionalEvaluator>();
+    }
     if (kind == "composite") {
         auto comp = std::make_unique<CompositeEvaluator>();
         comp->addEvaluator(std::make_unique<PlaceholderEvaluator>());
         comp->addEvaluator(std::make_unique<RuleBasedEvaluator>());
+        comp->addEvaluator(std::make_unique<FunctionalEvaluator>());
         return comp;
     }
     return std::make_unique<RuleBasedEvaluator>();
@@ -129,9 +166,13 @@ void printUsage() {
         << "  --tasks <path>         Path to tasks JSON (default: benchmark/tasks.json)\n"
         << "  --output <path>        Path to output report JSON (default: benchmark/eval_report.json)\n"
         << "  --trajectories <dir>   Directory to save per-task trajectories (default: benchmark/trajectories)\n"
-        << "  --evaluator <name>     Evaluator: rule | placeholder | composite (default: rule)\n"
+        << "  --evaluator <name>     Evaluator: rule | placeholder | functional | composite (default: rule)\n"
         << "  --max-steps <n>        Max agent steps per task (default: 5)\n"
         << "  --mock                 Use offline MockLLMClient instead of Ollama\n"
+        << "  --openai               Use OpenAI-compatible endpoint (e.g. Strata/ngrok)\n"
+        << "  --url <base_url>       Base URL for --openai (e.g. https://xxxx.ngrok-free.app)\n"
+        << "  --key <api_key>        Bearer API key for --openai\n"
+        << "  --model <name>         Model name for --openai (default: qwen4-35b-a3b)\n"
         << "  --help                 Show this help message\n";
 }
 
@@ -149,6 +190,10 @@ int main(int argc, char* argv[]) {
     std::string evaluatorKind = "rule";
     int maxSteps = 5;
     bool useMock = false;
+    bool useOpenAI = false;
+    std::string openAiUrl = "http://127.0.0.1:8080";
+    std::string openAiKey;
+    std::string openAiModel = "qwen4-35b-a3b";
 
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
@@ -157,6 +202,14 @@ int main(int argc, char* argv[]) {
             return 0;
         } else if (arg == "--mock") {
             useMock = true;
+        } else if (arg == "--openai") {
+            useOpenAI = true;
+        } else if (arg == "--url" && i + 1 < argc) {
+            openAiUrl = argv[++i];
+        } else if (arg == "--key" && i + 1 < argc) {
+            openAiKey = argv[++i];
+        } else if (arg == "--model" && i + 1 < argc) {
+            openAiModel = argv[++i];
         } else if (arg == "--tasks" && i + 1 < argc) {
             tasksPath = argv[++i];
         } else if (arg == "--output" && i + 1 < argc) {
@@ -179,6 +232,9 @@ int main(int argc, char* argv[]) {
         if (useMock) {
             client = std::make_unique<MockLLMClient>();
             std::cout << "Running evaluation in MOCK mode...\n";
+        } else if (useOpenAI) {
+            client = std::make_unique<OpenAIClient>(openAiUrl, openAiKey, openAiModel);
+            std::cout << "Running evaluation with OpenAIClient (" << openAiModel << " @ " << openAiUrl << ")...\n";
         } else {
             client = std::make_unique<OllamaClient>();
             std::cout << "Running evaluation with OllamaClient...\n";
