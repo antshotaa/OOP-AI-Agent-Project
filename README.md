@@ -19,17 +19,20 @@ The main objective is to understand the architecture and implementation of an AI
 - **LLM Client:** Communicates with locally hosted language models through the Ollama API.
 - **Tool Interface:** Defines a common interface for tools.
 - **Tool Registry:** Registers tools and retrieves them by name.
+- **LLM Clients:** `OllamaClient` (`/api/chat`) and `OpenAIClient` (`/v1/chat/completions`, compatible with Kaggle Strata `qwen4-35b-a3b`, OpenAI, vLLM), with multimodal `chatWithImage()` support.
+- **Tool Registry & Policy:** Runtime tool registration with allow/deny policy (`allowTool` / `denyTool`).
 - **Calculator Tool:** Evaluates arithmetic expressions.
 - **File & Shell & Web Tools:** `read_file`, `write_file`, `exec`, and `web_search` tools with workspace path safety via `FileManager`.
-- **Agent Loop:** Coordinates communication between the LLM and registered tools.
+- **Agent Loop:** Template Method (`observe()` / `act()`) + Observer `StepHook` (`setStepHook`) for decoupled trajectory observation.
 - **Multiple Tool Calls:** Processes multiple tool calls returned in one LLM response.
-- **Loop Detection:** Detects repeated or alternating tool calls with the same tool name and arguments.
+- **Loop Detection:** Detects both consecutive and alternating (`ping-pong`) repeated tool calls with configurable `warning` and `critical` thresholds.
 - **System Prompt:** Loads the assistant's base instructions from an external text file.
 - **Skill Loader:** Loads Markdown-based Skill files and provides trimmed, case-insensitive keyword-based Skill selection.
 - **Skill Injection:** Adds the selected Skill's instructions to the system prompt before sending a request to the LLM.
 - **Automatic Error Recovery:** Detects tool execution failures and injects the Error Recovery Skill automatically.
-- **Harness and Evaluation:** `HarnessRunner`, `Trajectory` recording, `Evaluator` hierarchy (`PlaceholderEvaluator`, `RuleBasedEvaluator`, `CompositeEvaluator`), and `benchmark/run_eval.cpp`.
+- **Harness and Evaluation:** `HarnessRunner`, `Trajectory` recording, Strategy `Evaluator` hierarchy (`PlaceholderEvaluator`, `RuleBasedEvaluator` / `KeywordEvaluator`, `FunctionalEvaluator`, `CompositeEvaluator`), and `benchmark/run_eval.cpp` (10 tasks: 4 simple, 4 medium, 2 hard).
 - **Unit & Integration Tests:** CTest-compatible test suite in `tests/test_main.cpp`.
+- **UML Documentation:** Mermaid diagrams in `docs/` (`class_diagram.md`, `sequence_diagram_agent.md`, `sequence_diagram_harness.md`, `component_diagram.md`).
 
 ### In Progress
 
@@ -251,10 +254,11 @@ Linux:
 
 ### Step 6: Run Benchmark Evaluation & Tests
 
-Run the benchmark harness (add `--mock` to test offline without Ollama):
+Run the benchmark harness (add `--mock` to test offline without Ollama, or `--openai` for Strata/Kaggle):
 
 ```powershell
 .\build-vcpkg\Debug\run_eval.exe --mock
+.\build-vcpkg\Debug\run_eval.exe --openai --url https://<ngrok-url> --key <api-key> --model qwen4-35b-a3b
 .\build-vcpkg\Debug\run_eval.exe
 ```
 
