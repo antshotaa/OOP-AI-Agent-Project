@@ -1,38 +1,29 @@
 #pragma once
 
 #include <string>
-#include <vector>
 #include <nlohmann/json.hpp>
 
 using namespace std;
 
 class LLMClient {
 public:
-    // Hàm thuần ảo giao tiếp với LLM (hỗ trợ cả tin nhắn text-only và multimodal có kèm mảng "images")
+    // hàm thuẩn ảo, đại khái là để bắt buộc các lớp con kế thừa lớp này phải khai báo và cài đặt 1 hàm chat() riêng của lớp đấy, không khai báo thì lỗi
     virtual nlohmann::json chat(
         const nlohmann::json& messages, 
         const nlohmann::json& tools = nlohmann::json::array()
     ) = 0;
 
-    // Hàm tiện ích tạo message chỉ có văn bản (Text-only)
-    static nlohmann::json createTextMessage(const string& role, const string& content) {
-        return {
-            {"role", role},
-            {"content", content}
-        };
-    }
-
-    // Hàm tiện ích tạo message đa phương thức (Multimodal: văn bản + danh sách ảnh base64 hoặc đường dẫn file)
-    static nlohmann::json createMultimodalMessage(
-        const string& role,
-        const string& content,
-        const vector<string>& images
+    // Multimodal helper: attaches a base64-encoded image to the latest user message.
+    virtual nlohmann::json chatWithImage(
+        const nlohmann::json& messages,
+        const std::string& imageBase64,
+        const nlohmann::json& tools = nlohmann::json::array()
     ) {
-        return {
-            {"role", role},
-            {"content", content},
-            {"images", images}
-        };
+        nlohmann::json copy = messages;
+        if (copy.is_array() && !copy.empty() && copy.back().is_object()) {
+            copy.back()["images"] = nlohmann::json::array({imageBase64});
+        }
+        return chat(copy, tools);
     }
 
     virtual ~LLMClient() = default;
