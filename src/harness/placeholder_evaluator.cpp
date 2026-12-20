@@ -40,6 +40,11 @@ BenchmarkTask BenchmarkTask::fromJson(const nlohmann::json& j) {
     task.forbiddenTools = readStringArray(j, "forbidden_tools");
     task.expectedSubstrings = readStringArray(j, "expected_substrings");
     task.forbiddenSubstrings = readStringArray(j, "forbidden_substrings");
+    task.expectedFiles = readStringArray(j, "expected_files");
+
+    if (j.contains("eval_script") && j["eval_script"].is_string()) {
+        task.evalScript = j["eval_script"].get<std::string>();
+    }
 
     if (j.contains("max_tool_calls") && j["max_tool_calls"].is_number_integer()) {
         task.maxToolCalls = j["max_tool_calls"].get<int>();
@@ -60,6 +65,8 @@ nlohmann::json BenchmarkTask::toJson() const {
         {"forbidden_tools", forbiddenTools},
         {"expected_substrings", expectedSubstrings},
         {"forbidden_substrings", forbiddenSubstrings},
+        {"expected_files", expectedFiles},
+        {"eval_script", evalScript},
         {"max_tool_calls", maxToolCalls},
         {"expect_success", expectSuccess}
     };

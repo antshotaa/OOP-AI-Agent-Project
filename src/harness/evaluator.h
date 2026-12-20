@@ -15,6 +15,8 @@ struct BenchmarkTask {
     std::vector<std::string> forbiddenTools;
     std::vector<std::string> expectedSubstrings;
     std::vector<std::string> forbiddenSubstrings;
+    std::vector<std::string> expectedFiles;
+    std::string evalScript;
     int maxToolCalls = -1;
     bool expectSuccess = true;
 
@@ -54,6 +56,17 @@ public:
 };
 
 class RuleBasedEvaluator : public Evaluator {
+public:
+    std::string name() const override;
+    EvalResult evaluate(
+        const BenchmarkTask& task,
+        const Trajectory& trajectory
+    ) const override;
+};
+
+using KeywordEvaluator = RuleBasedEvaluator;
+
+class FunctionalEvaluator : public Evaluator {
 public:
     std::string name() const override;
     EvalResult evaluate(

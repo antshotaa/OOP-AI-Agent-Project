@@ -123,6 +123,11 @@ TaskRunReport HarnessRunner::runTask(
 ) {
     AgentLoop agent(_client, _registry, _skillLoader, _systemPrompt, _maxSteps);
 
+    std::vector<AgentStepEvent> hookEvents;
+    agent.setStepHook([&hookEvents](const AgentStepEvent& evt) {
+        hookEvents.push_back(evt);
+    });
+
     nlohmann::json history = nlohmann::json::array();
     history.push_back({
         {"role", "system"},
