@@ -1,5 +1,6 @@
 #include "agent_loop.h"
 #include "loop_detector.h"
+#include <chrono>
 #include <exception>
 #include <iostream>
 
@@ -9,14 +10,34 @@ AgentLoop::AgentLoop(
     SkillLoader& skillLoader, 
     const string &systemPrompt,
     int maxSteps) :
-
     _client(client), 
     _registry(registry), 
     _maxSteps(maxSteps), 
-    _skillLoader(skillLoader),
-    _systemPrompt(systemPrompt)
+    _systemPrompt(systemPrompt),
+    _skillLoader(skillLoader)
 {
+}
 
+void AgentLoop::setStepHook(StepHook hook) {
+    _stepHook = std::move(hook);
+}
+
+nlohmann::json AgentLoop::observe(const nlohmann::json& history, const nlohmann::json& tools) {
+    return _client.chat(history, tools);
+}
+
+nlohmann::json AgentLoop::act(const string& toolName, nlohmann::json& arguments) {
+    Tool* tool = _registry.getTool(toolName);
+    if (!tool) {
+        return {{"error", "Không tìm thấy tool: " + toolName}};
+    }
+    try {
+        return tool->exec(arguments);
+    } catch (const exception& e) {
+        return {{"error", e.what()}};
+    } catch (...) {
+        return {{"error", "Unknown exception occurred."}};
+    }
 } 
 
 string AgentLoop::run(nlohmann::json& history, const string& userInput){ 
@@ -40,7 +61,7 @@ string AgentLoop::run(nlohmann::json& history, const string& userInput){
     for (int step = 0; step < _maxSteps; step++){ // mỗi step là 1 lần gọi llm
         nlohmann::json tools = _registry.getToolDefinitions();
 
-        nlohmann::json response = _client.chat(history,tools);
+        nlohmann::json response = observe(history, tools);
         if (response.is_object() && response.contains("error")) {
             if (response["error"].is_string()) {
                 return "Lỗi từ Ollama: " + response["error"].get<string>();
@@ -85,33 +106,27 @@ string AgentLoop::run(nlohmann::json& history, const string& userInput){
                 string toolName = function["name"];
                 nlohmann::json arguments = function["arguments"];
 
-                if (loopDetector.isLoop(toolName,arguments)){ // check vòng lặp vô hạn
+                const LoopStatus loopStatus = loopDetector.checkLoop(toolName, arguments);
+                if (loopStatus == LoopStatus::Warning) {
+                    cout << "WARNING: Repeated tool call detected for '" << toolName << "'." << endl;
+                } else if (loopStatus == LoopStatus::Critical) { // check vòng lặp vô hạn
                     return "Phát hiện có vòng lặp. Ngừng thực thi.";
                 }
                 // chạy tools
-                Tool* tool = _registry.getTool(toolName);
+                const auto actStart = std::chrono::steady_clock::now();
+                nlohmann::json result = act(toolName, arguments);
+                const long long actLatencyMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                    std::chrono::steady_clock::now() - actStart
+                ).count();
 
-                nlohmann::json result;
-
-                if (tool) {
-                    try {
-                        result = tool->exec(arguments);
-                    }
-                    catch (const exception& e) {
-                        result = {
-                            {"error", e.what()}
-                        };
-                    }
-                    catch (...) {
-                        result = {
-                            {"error", "Unknown exception occurred."}
-                        };
-                    }
-                }
-                else {
-                    result = {
-                        {"error", "Không tìm thấy tool: " + toolName}
-                    };
+                if (_stepHook) {
+                    AgentStepEvent evt;
+                    evt.stepIndex = step;
+                    evt.toolName = toolName;
+                    evt.arguments = arguments;
+                    evt.result = result;
+                    evt.latencyMs = actLatencyMs;
+                    _stepHook(evt);
                 }
                 cout << "DEBUG tool result: " << result.dump(4) << endl;
                 history.push_back({
@@ -142,7 +157,15 @@ string AgentLoop::run(nlohmann::json& history, const string& userInput){
                 !response["message"]["content"].is_string()) {
                 return "Phản hồi từ LLM không có nội dung hợp lệ.";
             }
-            return response["message"]["content"];
+            const string finalText = response["message"]["content"].get<string>();
+            if (_stepHook) {
+                AgentStepEvent evt;
+                evt.stepIndex = step;
+                evt.isFinalAnswer = true;
+                evt.finalAnswer = finalText;
+                _stepHook(evt);
+            }
+            return finalText;
         }
     }
     // hết số bước thực thi tool, gọi LLM thêm một lần để tổng hợp

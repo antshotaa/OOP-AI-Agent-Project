@@ -1,6 +1,10 @@
 #include "loop_detector.h"
 
-bool LoopDetector::isLoop(const string& toolName, const nlohmann::json& args){
+LoopDetector::LoopDetector(int warningThreshold, int criticalThreshold)
+    : _warningThreshold(warningThreshold),
+      _maxLoop(criticalThreshold) {}
+
+LoopStatus LoopDetector::checkLoop(const string& toolName, const nlohmann::json& args) {
     nlohmann::json currentCall = {
         {"name", toolName},
         {"arguments", args}
@@ -25,5 +29,15 @@ bool LoopDetector::isLoop(const string& toolName, const nlohmann::json& args){
     }
 
     _currentLoop = repeatCount;
-    return repeatCount >= _maxLoop;
+    if (repeatCount >= _maxLoop) {
+        return LoopStatus::Critical;
+    }
+    if (repeatCount >= _warningThreshold) {
+        return LoopStatus::Warning;
+    }
+    return LoopStatus::None;
+}
+
+bool LoopDetector::isLoop(const string& toolName, const nlohmann::json& args) {
+    return checkLoop(toolName, args) == LoopStatus::Critical;
 }
