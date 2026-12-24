@@ -1,3 +1,4 @@
+#include "tools/memory_tool.h"
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -249,6 +250,9 @@ int main(int argc, char* argv[]) {
         registry.registerTool(std::make_unique<WriteFileTool>(fileManager));
         registry.registerTool(std::make_unique<ExecTool>());
         registry.registerTool(std::make_unique<WebSearchTool>());
+        registry.registerTool(std::make_unique<MemorySaveTool>());
+        registry.registerTool(std::make_unique<MemorySearchTool>());
+        registry.registerTool(std::make_unique<MemoryDeleteTool>());
 
         SkillLoader skillLoader;
         skillLoader.loadSkills("skills");

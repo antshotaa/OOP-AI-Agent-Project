@@ -99,8 +99,8 @@ public:
             if (combined.find("40") != std::string::npos) {
                 return {{"message", {{"role", "assistant"}, {"content", "15 + 25 = 40"}}}};
             }
-            if (combined.find("C++17") != std::string::npos) {
-                return {{"message", {{"role", "assistant"}, {"content", "This project uses C++17."}}}};
+            if (combined.find("C++20") != std::string::npos) {
+                return {{"message", {{"role", "assistant"}, {"content", "This project uses C++20."}}}};
             }
             if (combined.find("agent_core") != std::string::npos) {
                 return {{"message", {{"role", "assistant"}, {"content", "The core static library target is agent_core."}}}};
@@ -248,17 +248,13 @@ void testLoopDetector() {
     nlohmann::json argsA = {{"expression", "1+1"}};
     nlohmann::json argsB = {{"expression", "2+2"}};
 
-    EXPECT_FALSE(detector.isLoop("Calculator", argsA));
-    EXPECT_FALSE(detector.isLoop("Calculator", argsB));
-    EXPECT_FALSE(detector.isLoop("Calculator", argsA));
-    EXPECT_FALSE(detector.isLoop("Calculator", argsB));
-    EXPECT_FALSE(detector.isLoop("Calculator", argsA));
-    EXPECT_FALSE(detector.isLoop("Calculator", argsB));
-    EXPECT_FALSE(detector.isLoop("Calculator", argsA));
-    EXPECT_FALSE(detector.isLoop("Calculator", argsB));
-    EXPECT_FALSE(detector.isLoop("Calculator", argsA));
-    EXPECT_FALSE(detector.isLoop("Calculator", argsB));
-    EXPECT_TRUE(detector.isLoop("Calculator", argsA));
+// Ping-pong A -> B -> A -> B -> A -> B (3 chu kỳ liên tiếp -> Critical)
+  EXPECT_FALSE(detector.isLoop("Calculator", argsA)); // lần 1
+  EXPECT_FALSE(detector.isLoop("Calculator", argsB)); // lần 2
+  EXPECT_FALSE(detector.isLoop("Calculator", argsA)); // lần 3
+  EXPECT_FALSE(detector.isLoop("Calculator", argsB)); // lần 4
+  EXPECT_FALSE(detector.isLoop("Calculator", argsA)); // lần 5
+  EXPECT_TRUE(detector.isLoop("Calculator", argsB));  // lần 6 -> Bắt được lặp!
 
     LoopDetector thresholdDetector(1, 2);
     EXPECT_EQ(thresholdDetector.checkLoop("exec", argsA), LoopStatus::None);
