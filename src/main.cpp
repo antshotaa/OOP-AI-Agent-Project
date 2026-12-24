@@ -57,7 +57,8 @@ int main() {
     registry.registerTool(make_unique<WriteFileTool>(fileManager)); // đăng ký tool sửa file
     registry.registerTool(make_unique<ExecTool>()); // đăng ký tool chạy lệnh terminal
     registry.registerTool(make_unique<MemorySaveTool>()); // đăng ký tool lưu ký ức dài hạn
-     registry.registerTool(make_unique<MemorySearchTool>()); // đăng ký tool tìm kiếm ký ức
+    registry.registerTool(make_unique<MemorySearchTool>()); // đăng ký tool tìm kiếm ký ức
+    registry.registerTool(make_unique<MemoryDeleteTool>()); // đăng ký tool xóa ký ức SQLite
     registry.registerTool(make_unique<WebSearchTool>()); // đăng ký tool tìm kiếm web
 
     // khởi tạo skill loader
