@@ -1,16 +1,29 @@
 #include "memory_tool.h"
-#include <fstream>
+#include <sqlite3.h>
 #include <ctime>
-#include <algorithm>
-#include <cctype>
+#include <memory>
+#include <string>
 
 using namespace std;
 
 namespace {
+    struct SqliteDbDeleter {
+        void operator()(sqlite3* db) const {
+            if (db != nullptr) sqlite3_close(db);
+        }
+    };
+    struct SqliteStmtDeleter {
+        void operator()(sqlite3_stmt* stmt) const {
+            if (stmt != nullptr) sqlite3_finalize(stmt);
+        }
+    };
+    using SqliteDbPtr = unique_ptr<sqlite3, SqliteDbDeleter>;
+    using SqliteStmtPtr = unique_ptr<sqlite3_stmt, SqliteStmtDeleter>;
+
     string getCurrentTimestamp() {
         time_t now = time(nullptr);
         char buf[64];
-        struct tm timeInfo;
+        struct tm timeInfo{};
         #ifdef _WIN32
             localtime_s(&timeInfo, &now);
         #else
@@ -20,199 +33,191 @@ namespace {
         return string(buf);
     }
 
-    string toLowerStr(const string& s) {
-        string res = s;
-        transform(res.begin(), res.end(), res.begin(), [](unsigned char c) {
-            return static_cast<char>(tolower(c));
-        });
-        return res;
+    SqliteDbPtr openAndInitDb(const string& dbPath, string& errorMsg) {
+        sqlite3* rawDb = nullptr;
+        if (sqlite3_open(dbPath.c_str(), &rawDb) != SQLITE_OK) {
+            errorMsg = rawDb ? sqlite3_errmsg(rawDb) : "Không thể mở cơ sở dữ liệu SQLite.";
+            if (rawDb) sqlite3_close(rawDb);
+            return nullptr;
+        }
+        SqliteDbPtr db(rawDb);
+        const char* createTableSql = R"(
+            CREATE TABLE IF NOT EXISTS memories (
+                key TEXT PRIMARY KEY,
+                content TEXT NOT NULL,
+                tags TEXT DEFAULT '',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+        )";
+        char* err = nullptr;
+        if (sqlite3_exec(db.get(), createTableSql, nullptr, nullptr, &err) != SQLITE_OK) {
+            errorMsg = err ? err : "Lỗi tạo bảng memories.";
+            sqlite3_free(err);
+            return nullptr;
+        }
+        return db;
     }
 
-    nlohmann::json loadMemoryArray(const string& filePath) {
-        ifstream inFile(filePath);
-        if (!inFile.is_open()) {
-            return nlohmann::json::array();
-        }
-        try {
-            nlohmann::json data;
-            inFile >> data;
-            if (data.is_array()) {
-                return data;
-            }
-        } catch (...) {
-            // Nếu file rỗng hoặc lỗi format thì trả về mảng rỗng
-        }
-        return nlohmann::json::array();
-    }
-
-    bool saveMemoryArray(const string& filePath, const nlohmann::json& data) {
-        ofstream outFile(filePath);
-        if (!outFile.is_open()) {
-            return false;
-        }
-        outFile << data.dump(4);
-        return true;
+    string safeColumnText(sqlite3_stmt* stmt, int col) {
+        const unsigned char* text = sqlite3_column_text(stmt, col);
+        return text ? reinterpret_cast<const char*>(text) : "";
     }
 }
 
-// ============================================================================
-// 1. MemorySaveTool ("memory_save")
-// ============================================================================
-
-MemorySaveTool::MemorySaveTool(const string& filePath) : storageFilePath(filePath) {}
-
-string MemorySaveTool::name() const {
-    return "memory_save";
-}
-
+MemorySaveTool::MemorySaveTool(const string& filePath) : dbFilePath(filePath) {}
+string MemorySaveTool::name() const { return "memory_save"; }
 string MemorySaveTool::description() const {
-    return "Save important facts, user preferences, project notes, or key information into persistent long-term memory. "
-           "Use this tool whenever the user asks you to remember something or when you discover key facts to keep across sessions.";
+    return "Save or update important facts, user preferences, project notes, or key information into persistent SQLite long-term memory.";
 }
-
 nlohmann::json MemorySaveTool::parameters() const {
     return {
         {"type", "object"},
         {"properties", {
-            {"key", {
-                {"type", "string"},
-                {"description", "Short topic or identifier for the memory (e.g., 'user_name', 'project_deadline', 'preferred_language')"}
-            }},
-            {"content", {
-                {"type", "string"},
-                {"description", "The detailed information or fact to remember"}
-            }},
-            {"tags", {
-                {"type", "string"},
-                {"description", "Optional comma-separated tags for categorization (e.g., 'personal,work')"}
-            }}
+            {"key", {{"type", "string"}, {"description", "Short topic or unique identifier for the memory"}}},
+            {"content", {{"type", "string"}, {"description", "The detailed information or fact to remember"}}},
+            {"tags", {{"type", "string"}, {"description", "Optional comma-separated tags for categorization"}}}
         }},
         {"required", {"key", "content"}}
     };
 }
-
 nlohmann::json MemorySaveTool::exec(nlohmann::json& args) {
     if (!args.contains("content") || !args["content"].is_string()) {
         return {{"error", "Thiếu tham số 'content' hoặc kiểu dữ liệu không hợp lệ."}};
     }
-
     string content = args.at("content").get<string>();
     if (content.empty()) {
         return {{"error", "Nội dung cần ghi nhớ ('content') không được để trống."}};
     }
-
-    string key = "general";
-    if (args.contains("key") && args["key"].is_string() && !args["key"].get<string>().empty()) {
-        key = args.at("key").get<string>();
-    }
-
-    string tags = "";
-    if (args.contains("tags") && args["tags"].is_string()) {
-        tags = args.at("tags").get<string>();
-    }
-
-    nlohmann::json memories = loadMemoryArray(storageFilePath);
+    string key = (args.contains("key") && args["key"].is_string() && !args["key"].get<string>().empty())
+        ? args.at("key").get<string>() : "general";
+    string tags = (args.contains("tags") && args["tags"].is_string()) ? args.at("tags").get<string>() : "";
+    string errorMsg;
+    SqliteDbPtr db = openAndInitDb(dbFilePath, errorMsg);
+    if (!db) return {{"error", "Lỗi SQLite: " + errorMsg}};
     string timestamp = getCurrentTimestamp();
-
-    // Kiểm tra nếu key đã tồn tại thì cập nhật nội dung mới thay vì tạo trùng lặp
-    bool updated = false;
-    for (auto& item : memories) {
-        if (item.contains("key") && item["key"] == key) {
-            item["content"] = content;
-            item["tags"] = tags;
-            item["updated_at"] = timestamp;
-            updated = true;
-            break;
-        }
+    const char* sql = R"(
+        INSERT INTO memories (key, content, tags, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(key) DO UPDATE SET
+            content = excluded.content,
+            tags = excluded.tags,
+            updated_at = excluded.updated_at;
+    )";
+    sqlite3_stmt* rawStmt = nullptr;
+    if (sqlite3_prepare_v2(db.get(), sql, -1, &rawStmt, nullptr) != SQLITE_OK) {
+        return {{"error", string("Lỗi prepare SQL: ") + sqlite3_errmsg(db.get())}};
     }
-
-    if (!updated) {
-        memories.push_back({
-            {"key", key},
-            {"content", content},
-            {"tags", tags},
-            {"created_at", timestamp},
-            {"updated_at", timestamp}
-        });
+    SqliteStmtPtr stmt(rawStmt);
+    sqlite3_bind_text(stmt.get(), 1, key.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt.get(), 2, content.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt.get(), 3, tags.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt.get(), 4, timestamp.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt.get(), 5, timestamp.c_str(), -1, SQLITE_TRANSIENT);
+    if (sqlite3_step(stmt.get()) != SQLITE_DONE) {
+        return {{"error", string("Lỗi ghi dữ liệu SQLite: ") + sqlite3_errmsg(db.get())}};
     }
-
-    if (!saveMemoryArray(storageFilePath, memories)) {
-        return {{"error", "Lỗi hệ thống: Không thể ghi dữ liệu vào tệp lưu trữ bộ nhớ."}};
-    }
-
     return {
-        {"message", updated ? "Đã cập nhật thông tin trong bộ nhớ dài hạn." : "Đã lưu thông tin mới vào bộ nhớ dài hạn."},
+        {"message", "Đã lưu thông tin vào bộ nhớ dài hạn (SQLite3)."},
+        {"database", dbFilePath},
         {"key", key},
         {"saved_content", content},
+        {"tags", tags},
         {"timestamp", timestamp}
     };
 }
 
-// ============================================================================
-// 2. MemorySearchTool ("memory_search")
-// ============================================================================
-
-MemorySearchTool::MemorySearchTool(const string& filePath) : storageFilePath(filePath) {}
-
-string MemorySearchTool::name() const {
-    return "memory_search";
-}
-
+MemorySearchTool::MemorySearchTool(const string& filePath) : dbFilePath(filePath) {}
+string MemorySearchTool::name() const { return "memory_search"; }
 string MemorySearchTool::description() const {
-    return "Search and retrieve previously saved facts, preferences, or notes from persistent long-term memory. "
-           "Use this tool when you need to recall information stored in past interactions.";
+    return "Search and retrieve previously saved facts, preferences, or notes from persistent SQLite long-term memory.";
 }
-
 nlohmann::json MemorySearchTool::parameters() const {
     return {
         {"type", "object"},
         {"properties", {
-            {"query", {
-                {"type", "string"},
-                {"description", "Keyword or phrase to search in saved memories (leave empty to list all saved memories)"}
-            }}
+            {"query", {{"type", "string"}, {"description", "Keyword or phrase to search in saved memories (leave empty to list all)"}}}
         }},
         {"required", {"query"}}
     };
 }
-
 nlohmann::json MemorySearchTool::exec(nlohmann::json& args) {
-    string query = "";
-    if (args.contains("query") && args["query"].is_string()) {
-        query = args.at("query").get<string>();
+    string query = (args.contains("query") && args["query"].is_string()) ? args.at("query").get<string>() : "";
+    string errorMsg;
+    SqliteDbPtr db = openAndInitDb(dbFilePath, errorMsg);
+    if (!db) return {{"error", "Lỗi SQLite: " + errorMsg}};
+    const char* sqlAll = "SELECT key, content, tags, created_at, updated_at FROM memories ORDER BY updated_at DESC;";
+    const char* sqlLike = R"(
+        SELECT key, content, tags, created_at, updated_at
+        FROM memories
+        WHERE LOWER(key) LIKE LOWER(?) OR LOWER(content) LIKE LOWER(?) OR LOWER(tags) LIKE LOWER(?)
+        ORDER BY updated_at DESC;
+    )";
+    sqlite3_stmt* rawStmt = nullptr;
+    const char* chosenSql = query.empty() ? sqlAll : sqlLike;
+    if (sqlite3_prepare_v2(db.get(), chosenSql, -1, &rawStmt, nullptr) != SQLITE_OK) {
+        return {{"error", string("Lỗi prepare SQL: ") + sqlite3_errmsg(db.get())}};
     }
-
-    nlohmann::json memories = loadMemoryArray(storageFilePath);
-    if (memories.empty()) {
-        return {
-            {"message", "Bộ nhớ hiện đang trống, chưa có dữ liệu nào được lưu."},
-            {"results", nlohmann::json::array()}
-        };
+    SqliteStmtPtr stmt(rawStmt);
+    if (!query.empty()) {
+        string pattern = "%" + query + "%";
+        sqlite3_bind_text(stmt.get(), 1, pattern.c_str(), -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text(stmt.get(), 2, pattern.c_str(), -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text(stmt.get(), 3, pattern.c_str(), -1, SQLITE_TRANSIENT);
     }
-
-    string lowerQuery = toLowerStr(query);
-    nlohmann::json matched = nlohmann::json::array();
-
-    for (const auto& item : memories) {
-        if (lowerQuery.empty()) {
-            matched.push_back(item);
-            continue;
-        }
-
-        string key = item.value("key", "");
-        string content = item.value("content", "");
-        string tags = item.value("tags", "");
-
-        if (toLowerStr(key).find(lowerQuery) != string::npos ||
-            toLowerStr(content).find(lowerQuery) != string::npos ||
-            toLowerStr(tags).find(lowerQuery) != string::npos) {
-            matched.push_back(item);
-        }
+    nlohmann::json results = nlohmann::json::array();
+    while (sqlite3_step(stmt.get()) == SQLITE_ROW) {
+        results.push_back({
+            {"key", safeColumnText(stmt.get(), 0)},
+            {"content", safeColumnText(stmt.get(), 1)},
+            {"tags", safeColumnText(stmt.get(), 2)},
+            {"created_at", safeColumnText(stmt.get(), 3)},
+            {"updated_at", safeColumnText(stmt.get(), 4)}
+        });
     }
-
     return {
-        {"message", "Tìm kiếm bộ nhớ hoàn tất."},
-        {"count", matched.size()},
-        {"results", matched}
+        {"message", results.empty() ? "Không tìm thấy ký ức phù hợp." : "Tìm kiếm bộ nhớ SQLite hoàn tất."},
+        {"count", results.size()},
+        {"results", results}
+    };
+}
+
+MemoryDeleteTool::MemoryDeleteTool(const string& filePath) : dbFilePath(filePath) {}
+string MemoryDeleteTool::name() const { return "memory_delete"; }
+string MemoryDeleteTool::description() const {
+    return "Delete a specific memory entry from persistent SQLite long-term memory by its key.";
+}
+nlohmann::json MemoryDeleteTool::parameters() const {
+    return {
+        {"type", "object"},
+        {"properties", {
+            {"key", {{"type", "string"}, {"description", "The exact key of the memory entry to delete"}}}
+        }},
+        {"required", {"key"}}
+    };
+}
+nlohmann::json MemoryDeleteTool::exec(nlohmann::json& args) {
+    if (!args.contains("key") || !args["key"].is_string() || args["key"].get<string>().empty()) {
+        return {{"error", "Thiếu tham số 'key' hợp lệ cần xóa."}};
+    }
+    string key = args.at("key").get<string>();
+    string errorMsg;
+    SqliteDbPtr db = openAndInitDb(dbFilePath, errorMsg);
+    if (!db) return {{"error", "Lỗi SQLite: " + errorMsg}};
+    const char* sql = "DELETE FROM memories WHERE key = ?;";
+    sqlite3_stmt* rawStmt = nullptr;
+    if (sqlite3_prepare_v2(db.get(), sql, -1, &rawStmt, nullptr) != SQLITE_OK) {
+        return {{"error", string("Lỗi prepare SQL: ") + sqlite3_errmsg(db.get())}};
+    }
+    SqliteStmtPtr stmt(rawStmt);
+    sqlite3_bind_text(stmt.get(), 1, key.c_str(), -1, SQLITE_TRANSIENT);
+    if (sqlite3_step(stmt.get()) != SQLITE_DONE) {
+        return {{"error", string("Lỗi xóa dữ liệu SQLite: ") + sqlite3_errmsg(db.get())}};
+    }
+    int deletedRows = sqlite3_changes(db.get());
+    return {
+        {"message", deletedRows > 0 ? "Đã xóa ký ức thành công." : "Không tìm thấy key cần xóa trong bộ nhớ."},
+        {"key", key},
+        {"deleted", deletedRows > 0}
     };
 }
