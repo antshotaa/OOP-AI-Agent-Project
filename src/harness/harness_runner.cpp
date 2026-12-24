@@ -161,8 +161,10 @@ TaskRunReport HarnessRunner::runTask(
         finalAnswer == "Unknown exception occurred during agent execution.") {
         trajectory.completed = false;
         trajectory.errorMessage = finalAnswer;
-    }
-
+      }
+    if (!hookEvents.empty() && trajectory.stepCount == 0) {
+         trajectory.stepCount = static_cast<int>(hookEvents.size());
+     }
     EvalResult evaluation = evaluator.evaluate(task, trajectory);
 
     TaskRunReport report;
